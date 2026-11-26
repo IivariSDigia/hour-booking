@@ -13,6 +13,7 @@ import { HourEntry } from '../../core/models/hour-entry.model';
 import { Project } from '../../core/models/project.model';
 import { HourEntryService } from '../../core/services/hour-entry.service';
 import { ProjectService } from '../../core/services/project.service';
+import { HourRegistration } from './components/hour-registration/hour-registration';
 import {
   addWeeks,
   aggregateTimesheet,
@@ -27,7 +28,7 @@ type WeekRequestResult = { key: string; entries: HourEntry[] } | { key: string; 
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [DatePipe, HourRegistration],
   selector: 'app-timesheet',
   styleUrl: './timesheet.scss',
   templateUrl: './timesheet.html',
@@ -45,8 +46,13 @@ export class Timesheet {
   protected readonly entriesLoading = signal(false);
   protected readonly projectsError = signal(false);
   protected readonly entriesError = signal(false);
+  protected readonly registrationOpen = signal(false);
+  protected readonly registrationMessage = signal<string | null>(null);
   protected readonly weekDates = computed(() => getWeekDates(this.selectedMonday()));
   protected readonly isoWeek = computed(() => getIsoWeek(this.selectedMonday()));
+  protected readonly canRegisterHours = computed(
+    () => !this.projectsLoading() && !this.projectsError() && this.projects().length > 0,
+  );
   protected readonly weekRange = computed(() => {
     const dates = this.weekDates();
     return `${this.formatDateLabel(dates[0])} – ${this.formatDateLabel(dates[6])}`;
@@ -114,6 +120,32 @@ export class Timesheet {
 
   protected goToCurrentWeek(): void {
     this.selectWeek(getCurrentWeek());
+  }
+
+  protected openRegistration(): void {
+    if (!this.canRegisterHours()) {
+      return;
+    }
+
+    this.registrationMessage.set(null);
+    this.registrationOpen.set(true);
+  }
+
+  protected closeRegistration(): void {
+    this.registrationOpen.set(false);
+  }
+
+  protected handleRegistrationSaved(entry: HourEntry): void {
+    const dates = this.weekDates();
+    const startDate = formatDateOnly(dates[0]);
+    const endDate = formatDateOnly(dates[6]);
+    this.registrationMessage.set(
+      entry.workDate < startDate || entry.workDate > endDate
+        ? 'Hours saved successfully. The entry is for another week and is not shown in this timesheet.'
+        : 'Hours saved successfully.',
+    );
+    this.registrationOpen.set(false);
+    this.loadSelectedWeek();
   }
 
   protected retryFailedRequests(): void {

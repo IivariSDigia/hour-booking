@@ -76,9 +76,32 @@ button:hover {
   background: #f0f4f8;
 }
 
+.primary-button {
+  border-color: #1b5b91;
+  background: #1b5b91;
+  color: #fff;
+}
+
+.primary-button:hover {
+  background: #164b78;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 button:focus-visible {
   outline: 3px solid #7bb4f5;
   outline-offset: 2px;
+}
+
+.success-message {
+  margin: 0 0 1rem;
+  border-radius: 0.5rem;
+  background: #eaf6ed;
+  color: #24613a;
+  padding: 1rem;
 }
 
 .status-message,

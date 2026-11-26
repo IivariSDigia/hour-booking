@@ -1,0 +1,148 @@
+<dialog
+  #dialog
+  class="registration-dialog"
+  aria-labelledby="registration-title"
+  aria-describedby="registration-description"
+  (cancel)="cancel($event)"
+>
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <header class="dialog-header">
+      <div>
+        <p class="eyebrow">Hour Booking</p>
+        <h2 id="registration-title">Add working hours</h2>
+        <p id="registration-description">Choose a project, date, and duration for your work.</p>
+      </div>
+      <button
+        type="button"
+        class="close-button"
+        aria-label="Cancel hour registration"
+        [disabled]="saving()"
+        (click)="cancel()"
+      >
+        <span aria-hidden="true">&times;</span>
+      </button>
+    </header>
+
+    <div class="form-fields">
+      <div class="field">
+        <label for="projectId">Project <span aria-hidden="true">*</span></label>
+        <select
+          #projectSelect
+          id="projectId"
+          formControlName="projectId"
+          required
+          [attr.aria-invalid]="showFieldError('projectId')"
+          [attr.aria-describedby]="showFieldError('projectId') ? 'project-error' : null"
+        >
+          <option [ngValue]="null" disabled>Select a project</option>
+          @for (project of projects(); track project.id) {
+            <option [ngValue]="project.id">{{ project.name }}</option>
+          }
+        </select>
+        @if (showFieldError('projectId')) {
+          <p id="project-error" class="field-error" role="alert">Select a project.</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="workDate">Work date <span aria-hidden="true">*</span></label>
+        <input
+          id="workDate"
+          type="date"
+          formControlName="workDate"
+          required
+          [attr.aria-invalid]="showFieldError('workDate')"
+          [attr.aria-describedby]="showFieldError('workDate') ? 'work-date-error' : null"
+        />
+        @if (showFieldError('workDate')) {
+          <p id="work-date-error" class="field-error" role="alert">Enter a valid work date.</p>
+        }
+      </div>
+
+      <fieldset class="duration-fields">
+        <legend>Duration <span aria-hidden="true">*</span></legend>
+        <div class="duration-inputs">
+          <div class="field">
+            <label for="hours">Hours</label>
+            <input
+              id="hours"
+              type="number"
+              min="0"
+              step="1"
+              formControlName="hours"
+              required
+              [attr.aria-invalid]="showFieldError('hours')"
+              [attr.aria-describedby]="showFieldError('hours') ? 'hours-error' : null"
+            />
+            @if (showFieldError('hours')) {
+              <p id="hours-error" class="field-error" role="alert">
+                @if (form.controls.hours.hasError('required')) {
+                  Enter the number of hours.
+                } @else if (form.controls.hours.hasError('integer')) {
+                  Hours must be a whole number.
+                } @else {
+                  Hours cannot be negative.
+                }
+              </p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="minutes">Minutes</label>
+            <input
+              id="minutes"
+              type="number"
+              min="0"
+              max="59"
+              step="1"
+              formControlName="minutes"
+              required
+              [attr.aria-invalid]="showFieldError('minutes')"
+              [attr.aria-describedby]="showFieldError('minutes') ? 'minutes-error' : null"
+            />
+            @if (showFieldError('minutes')) {
+              <p id="minutes-error" class="field-error" role="alert">
+                @if (form.controls.minutes.hasError('required')) {
+                  Enter the number of minutes.
+                } @else if (form.controls.minutes.hasError('integer')) {
+                  Minutes must be a whole number.
+                } @else if (form.controls.minutes.hasError('max')) {
+                  Minutes must be between 0 and 59.
+                } @else {
+                  Minutes cannot be negative.
+                }
+              </p>
+            }
+          </div>
+        </div>
+      </fieldset>
+
+      @if (form.hasError('durationZero') && (form.touched || form.dirty)) {
+        <p class="field-error" role="alert">The total duration must be greater than zero.</p>
+      }
+      @if (form.hasError('durationTooLong') && (form.touched || form.dirty)) {
+        <p class="field-error" role="alert">A single entry cannot exceed 24 hours.</p>
+      }
+      @if (totalDuration; as duration) {
+        <p class="duration-total" role="status">{{ formatDurationLabel(duration) }}</p>
+      }
+    </div>
+
+    @if (submissionError(); as error) {
+      <p class="submission-error" role="alert">{{ error }}</p>
+    }
+
+    <footer class="dialog-actions">
+      <button type="button" class="secondary-button" [disabled]="saving()" (click)="cancel()">
+        Cancel
+      </button>
+      <button type="submit" class="primary-button" [disabled]="saving()">
+        @if (saving()) {
+          Saving...
+        } @else {
+          Save hours
+        }
+      </button>
+    </footer>
+  </form>
+</dialog>

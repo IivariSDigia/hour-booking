@@ -25,7 +25,19 @@
       Next week
       <span aria-hidden="true">&rarr;</span>
     </button>
+    <button
+      type="button"
+      class="primary-button"
+      [disabled]="!canRegisterHours()"
+      (click)="openRegistration()"
+    >
+      Add hours
+    </button>
   </nav>
+
+  @if (registrationMessage(); as message) {
+    <p class="success-message" role="status" aria-live="polite">{{ message }}</p>
+  }
 
   @if (projectsLoading() || entriesLoading()) {
     <p class="status-message" role="status">
@@ -105,5 +117,14 @@
         </table>
       </div>
     </section>
+  }
+
+  @if (registrationOpen()) {
+    <app-hour-registration
+      [projects]="projects()"
+      [selectedMonday]="selectedMonday()"
+      (saved)="handleRegistrationSaved($event)"
+      (cancelled)="closeRegistration()"
+    />
   }
 </main>
