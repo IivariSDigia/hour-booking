@@ -18,4 +18,8 @@ export class HourEntryService {
   createHourEntry(request: HourEntryRequest): Observable<HourEntry> {
     return this.http.post<HourEntry>('/api/hour-entries', request);
   }
+
+  deleteHourEntry(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/hour-entries/${id}`);
+  }
 }

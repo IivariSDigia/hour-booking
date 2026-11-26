@@ -59,6 +59,32 @@ describe('HourEntryService', () => {
     expect(result).toEqual(createdEntry);
   });
 
+  it('deletes an hour entry and accepts a 204 response', () => {
+    let completed = false;
+
+    service.deleteHourEntry(42).subscribe(() => (completed = true));
+
+    const request = httpTestingController.expectOne('/api/hour-entries/42');
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(completed).toBe(true);
+  });
+
+  it('propagates hour entry deletion errors', () => {
+    let receivedError: unknown;
+
+    service.deleteHourEntry(42).subscribe({
+      error: (error: unknown) => (receivedError = error),
+    });
+
+    httpTestingController
+      .expectOne('/api/hour-entries/42')
+      .flush({ detail: 'Not found' }, { status: 404, statusText: 'Not Found' });
+
+    expect(receivedError).toMatchObject({ status: 404 });
+  });
+
   it('propagates HTTP errors', () => {
     let receivedError: unknown;
 

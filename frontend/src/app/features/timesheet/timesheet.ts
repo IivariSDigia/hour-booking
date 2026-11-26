@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { catchError, finalize, map, of, Subject, switchMap } from 'rxjs';
 import { HourEntry } from '../../core/models/hour-entry.model';
 import { Project } from '../../core/models/project.model';
@@ -17,6 +17,10 @@ import {
   HourRegistration,
   HourRegistrationDialogData,
 } from './components/hour-registration/hour-registration';
+import {
+  RegisteredHours,
+  RegisteredHoursDialogData,
+} from './components/registered-hours/registered-hours';
 import {
   addWeeks,
   aggregateTimesheet,
@@ -44,6 +48,7 @@ export class Timesheet {
   private readonly projectService = inject(ProjectService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly weekRequests = new Subject<{ monday: Date; key: string }>();
+  private registeredHoursDialog: MatDialogRef<RegisteredHours, void> | null = null;
 
   protected readonly projects = signal<Project[]>([]);
   protected readonly hourEntries = signal<HourEntry[]>([]);
@@ -52,8 +57,12 @@ export class Timesheet {
   protected readonly entriesLoading = signal(false);
   protected readonly projectsError = signal(false);
   protected readonly entriesError = signal(false);
+  protected readonly entriesErrorMessage = signal(
+    'Could not load working hours for this week. Please try again.',
+  );
   protected readonly registrationOpen = signal(false);
   protected readonly registrationMessage = signal<string | null>(null);
+  private readonly refreshingAfterDeletion = signal(false);
   protected readonly weekDates = computed(() => getWeekDates(this.selectedMonday()));
   protected readonly isoWeek = computed(() => getIsoWeek(this.selectedMonday()));
   protected readonly canRegisterHours = computed(
@@ -107,10 +116,21 @@ export class Timesheet {
 
         if ('error' in result) {
           this.entriesError.set(true);
+          if (this.refreshingAfterDeletion()) {
+            this.entriesErrorMessage.set(
+              'The entry was deleted, but this week could not be refreshed. Please retry.',
+            );
+          }
+          this.registeredHoursDialog?.componentInstance.setRefreshError();
           return;
         }
 
         this.hourEntries.set(result.entries);
+        this.entriesErrorMessage.set(
+          'Could not load working hours for this week. Please try again.',
+        );
+        this.refreshingAfterDeletion.set(false);
+        this.reconcileRegisteredHoursDialog(result.entries);
       });
   }
 
@@ -165,6 +185,52 @@ export class Timesheet {
       });
   }
 
+  protected openRegisteredHours(project: Project, date: Date): void {
+    if (this.registeredHoursDialog) {
+      return;
+    }
+
+    const workDate = formatDateOnly(date);
+    const entries = this.hourEntries().filter(
+      (entry) => entry.projectId === project.id && entry.workDate === workDate,
+    );
+    if (entries.length === 0) {
+      return;
+    }
+
+    const dialogRef = this.dialog.open<RegisteredHours, RegisteredHoursDialogData, void>(
+      RegisteredHours,
+      {
+        data: { project, workDate, entries },
+        panelClass: 'registered-hours-dialog-panel',
+        width: '34rem',
+        maxWidth: 'calc(100vw - 2rem)',
+        maxHeight: '90vh',
+        autoFocus: '#registered-hours-close',
+        restoreFocus: true,
+        ariaLabelledBy: 'registered-hours-title',
+        ariaDescribedBy: 'registered-hours-description',
+        enterAnimationDuration: 0,
+        exitAnimationDuration: 0,
+      },
+    );
+    this.registeredHoursDialog = dialogRef;
+    dialogRef.componentInstance.entryDeleted.subscribe(() => {
+      this.registrationMessage.set('Hour entry deleted successfully.');
+      this.refreshingAfterDeletion.set(true);
+      this.loadSelectedWeek();
+    });
+    dialogRef.componentInstance.refreshRequested.subscribe(() => this.loadSelectedWeek());
+    dialogRef
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.registeredHoursDialog === dialogRef) {
+          this.registeredHoursDialog = null;
+        }
+      });
+  }
+
   protected handleRegistrationSaved(entry: HourEntry): void {
     const dates = this.weekDates();
     const startDate = formatDateOnly(dates[0]);
@@ -194,6 +260,13 @@ export class Timesheet {
     return formatWeekdayDate(date);
   }
 
+  protected registeredHoursButtonLabel(project: Project, date: Date, minutes: number): string {
+    const day = date.getDate().toString().padStart(2, '0');
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const year = date.getFullYear().toString().padStart(4, '0');
+    return `View registered hours for ${project.name} on ${day}.${month}.${year}; total ${formatDuration(minutes)}.`;
+  }
+
   private selectedWeekKey(): string {
     return formatDateOnly(this.selectedMonday());
   }
@@ -211,6 +284,18 @@ export class Timesheet {
     this.entriesError.set(false);
     this.hourEntries.set([]);
     this.weekRequests.next({ monday: this.selectedMonday(), key: this.selectedWeekKey() });
+  }
+
+  private reconcileRegisteredHoursDialog(entries: HourEntry[]): void {
+    const component = this.registeredHoursDialog?.componentInstance;
+    if (!component) {
+      return;
+    }
+
+    const matchingEntries = entries.filter(
+      (entry) => entry.projectId === component.project.id && entry.workDate === component.workDate,
+    );
+    component.reconcileEntries(matchingEntries);
   }
 
   private loadProjects(): void {

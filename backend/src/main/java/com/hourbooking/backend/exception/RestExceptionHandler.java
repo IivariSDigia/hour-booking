@@ -45,6 +45,11 @@ public class RestExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
 	}
 
+	@ExceptionHandler(HourEntryNotFoundException.class)
+	public ProblemDetail handleHourEntryNotFound(HourEntryNotFoundException exception) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+	}
+
 	@ExceptionHandler(InvalidDateRangeException.class)
 	public ProblemDetail handleInvalidDateRange(InvalidDateRangeException exception) {
 		return badRequest(exception.getMessage());

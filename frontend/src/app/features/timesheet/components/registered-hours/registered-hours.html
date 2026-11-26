@@ -1,0 +1,98 @@
+<section class="registered-hours">
+  <header class="dialog-header">
+    <div>
+      <p class="eyebrow">Hour Booking</p>
+      <h2 id="registered-hours-title">Registered hours</h2>
+      <p id="registered-hours-description" class="dialog-description">
+        {{ project.name }} · {{ formattedWorkDate }}
+      </p>
+    </div>
+    <button
+      id="registered-hours-close"
+      type="button"
+      class="close-button"
+      aria-label="Close registered hours"
+      [disabled]="removing()"
+      (click)="dialogRef.close()"
+    >
+      <span aria-hidden="true">&times;</span>
+    </button>
+  </header>
+
+  <ul class="entry-list" aria-label="Individual hour entries">
+    @for (entry of entries(); track entry.id) {
+      <li class="entry-item">
+        <div class="entry-details">
+          <span class="entry-duration">{{ durationLabel(entry.durationMinutes) }}</span>
+          <button
+            type="button"
+            class="remove-button"
+            [disabled]="removing()"
+            [attr.aria-label]="'Remove ' + durationLabel(entry.durationMinutes) + ' entry'"
+            (click)="requestRemoval(entry)"
+          >
+            Remove
+          </button>
+        </div>
+
+        @if (confirmingEntryId() === entry.id) {
+          <div
+            class="confirmation"
+            role="group"
+            [attr.aria-labelledby]="'confirm-title-' + entry.id"
+          >
+            <p [id]="'confirm-title-' + entry.id">
+              Remove {{ durationLabel(entry.durationMinutes) }} from {{ project.name }} on
+              {{ formattedWorkDate }}?
+            </p>
+            <div class="confirmation-actions">
+              <button
+                type="button"
+                class="remove-button confirm-button"
+                [disabled]="removing()"
+                (click)="confirmRemoval(entry)"
+              >
+                Remove entry
+              </button>
+              <button
+                type="button"
+                class="secondary-button"
+                [disabled]="removing()"
+                (click)="cancelRemoval()"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        }
+      </li>
+    }
+  </ul>
+
+  @if (removing()) {
+    <p class="progress-message" role="status">Removing hour entry...</p>
+  }
+  @if (successMessage(); as message) {
+    <p class="success-message" role="status">{{ message }}</p>
+  }
+  @if (errorMessage(); as message) {
+    <p class="error-message" role="alert">{{ message }}</p>
+  }
+
+  <p class="combined-duration" aria-live="polite">
+    <strong>Combined duration:</strong> {{ durationLabel(combinedMinutes()) }} ({{
+      combinedDuration()
+    }})
+  </p>
+
+  <footer class="dialog-actions">
+    <button
+      type="button"
+      class="secondary-button"
+      [disabled]="removing()"
+      (click)="dialogRef.close()"
+    >
+      Close
+    </button>
+  </footer>
+</section>

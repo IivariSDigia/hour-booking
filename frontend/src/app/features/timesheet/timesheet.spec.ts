@@ -122,6 +122,216 @@ describe('Timesheet', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Unused Project');
   });
 
+  it('opens the registered hours dialog for a populated cell with only matching entries', () => {
+    const dates = getWeekDates(getCurrentWeek());
+    const workDate = formatDateOnly(dates[0]);
+    initialRequests().flush([
+      { id: 41, projectId: 1, workDate, durationMinutes: 60 },
+      { id: 42, projectId: 1, workDate, durationMinutes: 60 },
+      { id: 43, projectId: 2, workDate, durationMinutes: 30 },
+      { id: 44, projectId: 1, workDate: formatDateOnly(dates[1]), durationMinutes: 45 },
+    ]);
+    fixture.detectChanges();
+
+    const populatedCell = fixture.nativeElement.querySelector(
+      '.cell-entry-button[aria-label*="Project Alpha"]',
+    ) as HTMLButtonElement;
+    expect(populatedCell).not.toBeNull();
+    const emptyCell = fixture.nativeElement.querySelector('.empty-value')?.parentElement as
+      HTMLTableCellElement | undefined;
+    expect(emptyCell?.querySelector('button')).toBeNull();
+    emptyCell?.click();
+    fixture.detectChanges();
+    expect(document.body.querySelector('.registered-hours')).toBeNull();
+
+    populatedCell.click();
+    fixture.detectChanges();
+
+    const dialog = document.body.querySelector('.registered-hours');
+    expect(dialog?.textContent).toContain('Project Alpha');
+    expect(dialog?.textContent).toContain(formatEuropeanDate(dates[0]));
+    expect(dialog?.querySelectorAll('.entry-item').length).toBe(2);
+    expect(dialog?.querySelectorAll('.entry-duration').length).toBe(2);
+    expect(dialog?.textContent).toContain('2:00');
+    expect(dialog?.textContent).not.toContain('Project Beta');
+    expect(dialog?.textContent).not.toContain('45 minutes');
+    expect(dialog?.querySelector('#registered-hours-title')?.textContent).toBe('Registered hours');
+    document.body.querySelector<HTMLButtonElement>('#registered-hours-close')?.click();
+  });
+
+  it('confirms deletion, passes the selected entry ID, and refreshes recalculated timesheet totals', () => {
+    const dates = getWeekDates(getCurrentWeek());
+    const firstDate = formatDateOnly(dates[0]);
+    const secondDate = formatDateOnly(dates[1]);
+    const selectedWeekLabel = fixture.nativeElement.querySelector('.week-number').textContent;
+    const initialRequest = initialRequests();
+    initialRequest.flush([
+      { id: 51, projectId: 1, workDate: firstDate, durationMinutes: 60 },
+      { id: 52, projectId: 1, workDate: firstDate, durationMinutes: 60 },
+      { id: 53, projectId: 2, workDate: secondDate, durationMinutes: 120 },
+    ]);
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.cell-entry-button').click();
+    fixture.detectChanges();
+    const dialog = document.body.querySelector('.registered-hours') as HTMLElement;
+    dialog.querySelector<HTMLButtonElement>('.remove-button')?.click();
+    fixture.detectChanges();
+    expect(dialog.textContent).toContain(
+      `Remove 1 hour from Project Alpha on ${formatEuropeanDate(dates[0])}?`,
+    );
+    dialog.querySelector<HTMLButtonElement>('.confirmation .secondary-button')?.click();
+    fixture.detectChanges();
+    http.expectNone((request) => request.method === 'DELETE');
+
+    dialog.querySelector<HTMLButtonElement>('.entry-item .remove-button')?.click();
+    fixture.detectChanges();
+    dialog.querySelector<HTMLButtonElement>('.confirm-button')?.click();
+    fixture.detectChanges();
+
+    const deletion = http.expectOne('/api/hour-entries/51');
+    expect(deletion.request.method).toBe('DELETE');
+    expect(dialog.querySelector('.progress-message')?.textContent).toContain('Removing');
+    deletion.flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+
+    const refresh = http.expectOne((request) => request.url === '/api/hour-entries');
+    expect(refresh.request.method).toBe('GET');
+    expect(refresh.request.params.get('startDate')).toBe(formatDateOnly(dates[0]));
+    expect(refresh.request.params.get('endDate')).toBe(formatDateOnly(dates[6]));
+    refresh.flush([
+      { id: 52, projectId: 1, workDate: firstDate, durationMinutes: 60 },
+      { id: 53, projectId: 2, workDate: secondDate, durationMinutes: 120 },
+    ]);
+    fixture.detectChanges();
+
+    const rows = Array.from(
+      fixture.nativeElement.querySelectorAll('tbody tr'),
+    ) as HTMLTableRowElement[];
+    expect(rows.map((row) => row.querySelector('th')?.textContent?.trim())).toEqual([
+      'Project Alpha',
+      'Project Beta',
+    ]);
+    expect(rows[0].querySelectorAll('td')[0].textContent.trim()).toBe('1:00');
+    expect(rows[0].querySelectorAll('td')[7].textContent.trim()).toBe('1:00');
+    expect(rows[1].querySelectorAll('td')[1].textContent.trim()).toBe('2:00');
+    expect(rows[1].querySelectorAll('td')[7].textContent.trim()).toBe('2:00');
+    const dailyTotals = fixture.nativeElement.querySelectorAll('tfoot tr:first-child td');
+    expect(dailyTotals[0].textContent.trim()).toBe('1:00');
+    expect(dailyTotals[1].textContent.trim()).toBe('2:00');
+    expect(dailyTotals[7].textContent.trim()).toBe('3:00');
+    expect(fixture.nativeElement.querySelector('.weekly-total td').textContent.trim()).toBe('3:00');
+    expect(dialog.querySelector('.combined-duration')?.textContent).toContain('1:00');
+    expect(fixture.nativeElement.querySelector('.week-number').textContent).toBe(selectedWeekLabel);
+    http.expectNone(
+      (request) => request.url === '/api/hour-entries' && request.method === 'DELETE',
+    );
+  });
+
+  it('hides a project after its final weekly entry is deleted and keeps every project available', () => {
+    const dates = getWeekDates(getCurrentWeek());
+    const startDate = formatDateOnly(dates[0]);
+    const nextDate = formatDateOnly(dates[1]);
+    initialRequests().flush([
+      { id: 61, projectId: 1, workDate: startDate, durationMinutes: 60 },
+      { id: 62, projectId: 2, workDate: nextDate, durationMinutes: 30 },
+    ]);
+    fixture.detectChanges();
+
+    const alphaCell = fixture.nativeElement.querySelector(
+      '.cell-entry-button[aria-label*="Project Alpha"]',
+    ) as HTMLButtonElement;
+    alphaCell.click();
+    fixture.detectChanges();
+    document.body.querySelector<HTMLButtonElement>('.registered-hours .remove-button')?.click();
+    fixture.detectChanges();
+    document.body.querySelector<HTMLButtonElement>('.registered-hours .confirm-button')?.click();
+    http.expectOne('/api/hour-entries/61').flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
+    fixture.detectChanges();
+    http
+      .expectOne((request) => request.url === '/api/hour-entries')
+      .flush([{ id: 62, projectId: 2, workDate: nextDate, durationMinutes: 30 }]);
+    fixture.detectChanges();
+
+    const rows = Array.from(
+      fixture.nativeElement.querySelectorAll('tbody tr'),
+    ) as HTMLTableRowElement[];
+    expect(rows.map((row) => row.querySelector('th')?.textContent?.trim())).toEqual([
+      'Project Beta',
+    ]);
+    fixture.nativeElement.querySelector('.primary-button').click();
+    fixture.detectChanges();
+    const projectOptions = Array.from(
+      document.body.querySelectorAll<HTMLSelectElement>('#projectId option'),
+    ).map((option) => option.textContent?.trim());
+    expect(projectOptions).toEqual([
+      'Select a project',
+      'Project Alpha',
+      'Project Beta',
+      'Unused Project',
+    ]);
+    document.body
+      .querySelector<HTMLButtonElement>('.registration-dialog .secondary-button')
+      ?.click();
+  });
+
+  it('keeps deletion success separate from refresh errors and does not repeat the delete on retry', () => {
+    const dates = getWeekDates(getCurrentWeek());
+    const selectedWeekLabel = fixture.nativeElement.querySelector('.week-number').textContent;
+    initialRequests().flush([
+      { id: 71, projectId: 1, workDate: formatDateOnly(dates[0]), durationMinutes: 75 },
+    ]);
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.cell-entry-button').click();
+    fixture.detectChanges();
+    document.body.querySelector<HTMLButtonElement>('.registered-hours .remove-button')?.click();
+    fixture.detectChanges();
+    document.body.querySelector<HTMLButtonElement>('.registered-hours .confirm-button')?.click();
+    http.expectOne('/api/hour-entries/71').flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
+    fixture.detectChanges();
+    http
+      .expectOne((request) => request.url === '/api/hour-entries')
+      .flush('Unavailable', { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
+      'Hour entry deleted successfully',
+    );
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'entry was deleted',
+    );
+    http.expectNone(
+      (request) => request.url === '/api/hour-entries' && request.method === 'DELETE',
+    );
+
+    fixture.nativeElement.querySelector('.error-message button').click();
+    fixture.detectChanges();
+    http.expectOne((request) => request.url === '/api/hour-entries').flush([]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.empty-state')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.empty-weekly-total strong').textContent).toBe(
+      '0:00',
+    );
+    expect(fixture.nativeElement.querySelector('.week-number').textContent).toBe(selectedWeekLabel);
+    http.expectNone(
+      (request) => request.url === '/api/hour-entries' && request.method === 'DELETE',
+    );
+    fixture.nativeElement.querySelector('.primary-button').click();
+    fixture.detectChanges();
+    expect(document.body.querySelectorAll('#projectId option').length).toBe(4);
+    document.body
+      .querySelector<HTMLButtonElement>('.registration-dialog .secondary-button')
+      ?.click();
+  });
+
   it('shows loading, error, and allows retrying a failed hour request', () => {
     expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
       'Loading',

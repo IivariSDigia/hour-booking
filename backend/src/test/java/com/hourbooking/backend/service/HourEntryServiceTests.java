@@ -15,6 +15,7 @@ import com.hourbooking.backend.dto.HourEntryRequest;
 import com.hourbooking.backend.dto.HourEntryResponse;
 import com.hourbooking.backend.entity.HourEntry;
 import com.hourbooking.backend.entity.Project;
+import com.hourbooking.backend.exception.HourEntryNotFoundException;
 import com.hourbooking.backend.exception.InvalidDateRangeException;
 import com.hourbooking.backend.exception.ProjectNotFoundException;
 import com.hourbooking.backend.repository.HourEntryRepository;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -105,6 +107,27 @@ class HourEntryServiceTests {
 				.thenReturn(List.of());
 
 		assertThat(hourEntryService.getHourEntries(date, date)).isEmpty();
+	}
+
+	@Test
+	void deletesOnlyTheRequestedHourEntry() {
+		HourEntry entry = org.mockito.Mockito.mock(HourEntry.class);
+		when(hourEntryRepository.findById(41L)).thenReturn(Optional.of(entry));
+
+		hourEntryService.deleteHourEntry(41L);
+
+		verify(hourEntryRepository).delete(entry);
+		verify(projectRepository, never()).delete(any());
+	}
+
+	@Test
+	void rejectsDeletionWhenHourEntryDoesNotExist() {
+		when(hourEntryRepository.findById(41L)).thenReturn(Optional.empty());
+
+		assertThrows(HourEntryNotFoundException.class, () -> hourEntryService.deleteHourEntry(41L));
+
+		verify(hourEntryRepository, never()).delete(any(HourEntry.class));
+		verifyNoInteractions(projectRepository);
 	}
 
 	private Project project(Long id) {

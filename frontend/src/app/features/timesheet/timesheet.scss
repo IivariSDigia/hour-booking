@@ -216,6 +216,27 @@ tfoot th {
   color: #a0a9b5;
 }
 
+.cell-entry-button {
+  min-height: 2rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: #1b5b91;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  padding: 0.25rem 0.4rem;
+}
+
+.cell-entry-button:hover {
+  background: #eaf2fb;
+}
+
+.cell-entry-button:focus-visible {
+  outline: 3px solid #7bb4f5;
+  outline-offset: 2px;
+}
+
 tfoot th,
 tfoot td {
   background: #f8fafc;

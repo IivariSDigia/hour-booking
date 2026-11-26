@@ -56,7 +56,7 @@
         <p>Could not load projects. Please try again.</p>
       }
       @if (entriesError()) {
-        <p>Could not load working hours for this week. Please try again.</p>
+        <p>{{ entriesErrorMessage() }}</p>
       }
       <button type="button" class="secondary-button" (click)="retryFailedRequests()">Retry</button>
     </div>
@@ -91,7 +91,20 @@
                   @for (date of weekDates(); track $index; let dayIndex = $index) {
                     <td>
                       @if (totals().minutesByProject[project.id][dayIndex] > 0) {
-                        {{ formatTime(totals().minutesByProject[project.id][dayIndex]) }}
+                        <button
+                          type="button"
+                          class="cell-entry-button"
+                          [attr.aria-label]="
+                            registeredHoursButtonLabel(
+                              project,
+                              date,
+                              totals().minutesByProject[project.id][dayIndex]
+                            )
+                          "
+                          (click)="openRegisteredHours(project, date)"
+                        >
+                          {{ formatTime(totals().minutesByProject[project.id][dayIndex]) }}
+                        </button>
                       } @else {
                         <span class="empty-value">-</span>
                       }

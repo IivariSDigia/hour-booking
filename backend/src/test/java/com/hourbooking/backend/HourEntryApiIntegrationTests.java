@@ -11,11 +11,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.hourbooking.backend.entity.HourEntry;
 import com.hourbooking.backend.entity.Project;
 import com.hourbooking.backend.repository.HourEntryRepository;
 import com.hourbooking.backend.repository.ProjectRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -187,6 +189,55 @@ class HourEntryApiIntegrationTests {
 						.param("endDate", "2026-01-05"))
 				.andExpect(status().isOk())
 				.andExpect(content().json("[]"));
+	}
+
+	@Test
+	void deletesOnlyTheSpecifiedEntryAndPreservesRelatedEntriesAndProject() throws Exception {
+		Project project = existingProject();
+		LocalDate workDate = LocalDate.of(2026, 1, 5);
+		HourEntry firstEntry = hourEntryRepository.saveAndFlush(new HourEntry(project, workDate, 60));
+		HourEntry secondEntry = hourEntryRepository.saveAndFlush(new HourEntry(project, workDate, 60));
+		Long firstEntryId = firstEntry.getId();
+		Long secondEntryId = secondEntry.getId();
+
+		mockMvc.perform(delete("/api/hour-entries/{id}", firstEntryId))
+				.andExpect(status().isNoContent())
+				.andExpect(content().string(""));
+
+		assertThat(hourEntryRepository.findById(firstEntryId)).isEmpty();
+		assertThat(hourEntryRepository.findById(secondEntryId)).isPresent();
+		assertThat(projectRepository.findById(project.getId())).isPresent();
+
+		mockMvc.perform(get("/api/hour-entries")
+						.param("startDate", "2026-01-05")
+						.param("endDate", "2026-01-05"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].id").value(secondEntryId))
+				.andExpect(jsonPath("$[0].durationMinutes").value(60));
+	}
+
+	@Test
+	void returnsNotFoundWhenDeletingAnUnknownOrAlreadyDeletedEntry() throws Exception {
+		Project project = existingProject();
+		HourEntry entry = hourEntryRepository.saveAndFlush(
+				new HourEntry(project, LocalDate.of(2026, 1, 5), 60));
+		Long id = entry.getId();
+
+		mockMvc.perform(delete("/api/hour-entries/{id}", id))
+				.andExpect(status().isNoContent())
+				.andExpect(content().string(""));
+
+		mockMvc.perform(delete("/api/hour-entries/{id}", id))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.detail").value("Hour entry with ID " + id + " was not found."));
+	}
+
+	@Test
+	void rejectsInvalidHourEntryIdentifiers() throws Exception {
+		mockMvc.perform(delete("/api/hour-entries/not-a-number"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.detail").value("Invalid value for parameter 'id'."));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions register(

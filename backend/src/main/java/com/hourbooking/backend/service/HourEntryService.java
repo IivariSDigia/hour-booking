@@ -10,6 +10,7 @@ import com.hourbooking.backend.dto.HourEntryRequest;
 import com.hourbooking.backend.dto.HourEntryResponse;
 import com.hourbooking.backend.entity.HourEntry;
 import com.hourbooking.backend.entity.Project;
+import com.hourbooking.backend.exception.HourEntryNotFoundException;
 import com.hourbooking.backend.exception.InvalidDateRangeException;
 import com.hourbooking.backend.exception.ProjectNotFoundException;
 import com.hourbooking.backend.repository.HourEntryRepository;
@@ -43,6 +44,13 @@ public class HourEntryService {
 		return hourEntryRepository.findByWorkDateBetweenOrderByWorkDateAscIdAsc(startDate, endDate).stream()
 				.map(HourEntryService::toResponse)
 				.toList();
+	}
+
+	@Transactional
+	public void deleteHourEntry(Long id) {
+		HourEntry hourEntry = hourEntryRepository.findById(id)
+				.orElseThrow(() -> new HourEntryNotFoundException(id));
+		hourEntryRepository.delete(hourEntry);
 	}
 
 	private static HourEntryResponse toResponse(HourEntry hourEntry) {
