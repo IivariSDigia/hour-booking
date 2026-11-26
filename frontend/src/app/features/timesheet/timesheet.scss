@@ -137,6 +137,31 @@ button:focus-visible {
   box-shadow: 0 4px 16px rgb(16 24 40 / 5%);
 }
 
+.empty-state {
+  padding: 1.5rem;
+}
+
+.empty-state h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+.empty-state p {
+  margin: 0;
+  color: #667085;
+}
+
+.empty-weekly-total {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 1.5rem;
+  border-radius: 0.5rem;
+  background: #eaf2fb;
+  color: #163f67;
+  font-weight: 700;
+  padding: 1rem;
+}
+
 .table-scroll {
   overflow-x: auto;
 }

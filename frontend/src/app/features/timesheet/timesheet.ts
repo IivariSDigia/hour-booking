@@ -66,6 +66,9 @@ export class Timesheet {
   protected readonly totals = computed(() =>
     aggregateTimesheet(this.projects(), this.hourEntries(), this.weekDates()),
   );
+  protected readonly visibleProjects = computed(() =>
+    this.projects().filter((project) => this.totals().projectTotals[project.id] > 0),
+  );
   protected readonly showGrid = computed(
     () =>
       !this.projectsLoading() &&

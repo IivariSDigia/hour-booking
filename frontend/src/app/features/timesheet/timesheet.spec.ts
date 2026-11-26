@@ -66,14 +66,21 @@ describe('Timesheet', () => {
     request.flush([]);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Project Alpha');
-    expect(fixture.nativeElement.textContent).toContain('Project Beta');
-    expect(fixture.nativeElement.textContent).toContain('Unused Project');
-    expect(fixture.nativeElement.querySelectorAll('thead th').length).toBe(9);
+    expect(fixture.nativeElement.querySelector('.empty-state h2')?.textContent).toContain(
+      'No hours booked yet',
+    );
+    expect(fixture.nativeElement.querySelector('table')).toBeNull();
   });
 
   it('renders the week range and day labels in European format with English weekdays', () => {
-    initialRequests().flush([]);
+    initialRequests().flush([
+      {
+        id: 1,
+        projectId: 1,
+        workDate: formatDateOnly(getWeekDates(getCurrentWeek())[0]),
+        durationMinutes: 60,
+      },
+    ]);
     fixture.detectChanges();
 
     const weekDates = getWeekDates(getCurrentWeek());
@@ -89,26 +96,37 @@ describe('Timesheet', () => {
     );
   });
 
-  it('renders registered hours aggregated into the grid and totals', () => {
+  it('shows only projects with hours in their original order and aggregates multiple entries', () => {
     const request = initialRequests();
-    const monday = formatDateOnly(getWeekDates(getCurrentWeek())[0]);
+    const dates = getWeekDates(getCurrentWeek());
     const entries: HourEntry[] = [
-      { id: 1, projectId: 1, workDate: monday, durationMinutes: 75 },
-      { id: 2, projectId: 1, workDate: monday, durationMinutes: 45 },
-      { id: 3, projectId: 2, workDate: monday, durationMinutes: 60 },
+      { id: 1, projectId: 2, workDate: formatDateOnly(dates[0]), durationMinutes: 60 },
+      { id: 2, projectId: 1, workDate: formatDateOnly(dates[0]), durationMinutes: 75 },
+      { id: 3, projectId: 1, workDate: formatDateOnly(dates[0]), durationMinutes: 45 },
     ];
     request.flush(entries);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('2:00');
-    expect(fixture.nativeElement.textContent).toContain('1:00');
+    const rows = Array.from(
+      fixture.nativeElement.querySelectorAll('tbody tr'),
+    ) as HTMLTableRowElement[];
+    expect(rows.map((row) => row.querySelector('th')?.textContent?.trim())).toEqual([
+      'Project Alpha',
+      'Project Beta',
+    ]);
+    expect(rows[0].querySelectorAll('td')[0].textContent.trim()).toBe('2:00');
+    expect(rows[1].querySelectorAll('td')[0].textContent.trim()).toBe('1:00');
+    expect(fixture.nativeElement.querySelectorAll('thead th').length).toBe(9);
+    expect(fixture.nativeElement.querySelectorAll('tbody td').length).toBe(16);
     expect(fixture.nativeElement.textContent).toContain('3:00');
+    expect(fixture.nativeElement.textContent).not.toContain('Unused Project');
   });
 
   it('shows loading, error, and allows retrying a failed hour request', () => {
     expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
       'Loading',
     );
+    expect(fixture.nativeElement.querySelector('.empty-state')).toBeNull();
 
     http.expectOne('/api/projects').flush(projects);
     http
@@ -119,6 +137,8 @@ describe('Timesheet', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
       'Could not load working hours',
     );
+    expect(fixture.nativeElement.querySelector('.empty-state')).toBeNull();
+    expect(fixture.nativeElement.querySelector('table')).toBeNull();
     fixture.nativeElement.querySelector('.error-message button')?.click();
     fixture.detectChanges();
 
@@ -127,6 +147,13 @@ describe('Timesheet', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.empty-state h2')?.textContent).toContain(
+      'No hours booked yet',
+    );
+    expect(fixture.nativeElement.querySelector('.empty-weekly-total strong')?.textContent).toBe(
+      '0:00',
+    );
+    expect(fixture.nativeElement.querySelector('table')).toBeNull();
     http.expectNone('/api/projects');
   });
 
@@ -148,7 +175,7 @@ describe('Timesheet', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
-    expect(fixture.nativeElement.querySelectorAll('tbody tr').length).toBe(projects.length);
+    expect(fixture.nativeElement.querySelector('.empty-state')).not.toBeNull();
     http.expectNone((request) => request.url === '/api/hour-entries');
   });
 
@@ -162,6 +189,12 @@ describe('Timesheet', () => {
     expect(dialog).not.toBeNull();
 
     const projectSelect = document.body.querySelector('#projectId') as HTMLSelectElement;
+    expect(Array.from(projectSelect.options).map((option) => option.textContent?.trim())).toEqual([
+      'Select a project',
+      'Project Alpha',
+      'Project Beta',
+      'Unused Project',
+    ]);
     projectSelect.value = projectSelect.options[1].value;
     projectSelect.dispatchEvent(new Event('change', { bubbles: true }));
     const hoursInput = document.body.querySelector('#hours') as HTMLInputElement;
@@ -205,6 +238,11 @@ describe('Timesheet', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('1:30');
+    expect(
+      Array.from(fixture.nativeElement.querySelectorAll('tbody tr') as HTMLTableRowElement[]).map(
+        (row) => row.querySelector('th')?.textContent?.trim(),
+      ),
+    ).toEqual(['Project Alpha']);
     expect(document.body.querySelector('.registration-dialog')).toBeNull();
     http.expectNone('/api/projects');
     http.expectNone((request) => request.url === '/api/hour-entries' && request.method === 'POST');
@@ -270,9 +308,7 @@ describe('Timesheet', () => {
     const hoursInput = document.body.querySelector('#hours') as HTMLInputElement;
     hoursInput.value = '5';
     hoursInput.dispatchEvent(new Event('input', { bubbles: true }));
-    document.body
-      .querySelector<HTMLButtonElement>('.dialog-actions .secondary-button')
-      ?.click();
+    document.body.querySelector<HTMLButtonElement>('.dialog-actions .secondary-button')?.click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(document.body.querySelector('.registration-dialog')).toBeNull();
@@ -282,19 +318,15 @@ describe('Timesheet', () => {
 
     expect((document.body.querySelector('#hours') as HTMLInputElement).value).toBe('0');
     expect((document.body.querySelector('#minutes') as HTMLInputElement).value).toBe('0');
-    expect(
-      (document.body.querySelector('#projectId') as HTMLSelectElement).selectedIndex,
-    ).toBe(0);
+    expect((document.body.querySelector('#projectId') as HTMLSelectElement).selectedIndex).toBe(0);
     expect((document.body.querySelector('#workDate') as HTMLInputElement).value).toBe(
       formatEuropeanDate(new Date()),
     );
 
-    document.body
-      .querySelector<HTMLButtonElement>('.dialog-actions .secondary-button')
-      ?.click();
+    document.body.querySelector<HTMLButtonElement>('.dialog-actions .secondary-button')?.click();
   });
 
-  it('navigates weeks and does not display the previous week entries', () => {
+  it('updates visible projects when navigating between populated and empty weeks', () => {
     const initialRequest = initialRequests();
     const monday = getWeekDates(getCurrentWeek())[0];
     initialRequest.flush([
@@ -315,6 +347,17 @@ describe('Timesheet', () => {
     nextRequest.flush([]);
     fixture.detectChanges();
 
+    expect(fixture.nativeElement.querySelectorAll('tbody tr').length).toBe(0);
+    expect(fixture.nativeElement.querySelector('.empty-state')).not.toBeNull();
+
+    fixture.nativeElement.querySelector('[aria-label="Previous week"]').click();
+    fixture.detectChanges();
+    const previousRequest = http.expectOne((request) => request.url === '/api/hour-entries');
+    previousRequest.flush([]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('tbody tr').length).toBe(0);
+    expect(fixture.nativeElement.querySelector('.empty-state')).not.toBeNull();
     http.expectNone('/api/projects');
   });
 

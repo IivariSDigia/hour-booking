@@ -63,58 +63,69 @@
   }
 
   @if (showGrid()) {
-    <section class="grid-card" aria-label="Weekly working hours">
-      <div class="table-scroll">
-        <table>
-          <caption class="visually-hidden">
-            Working hours by project and day for week
-            {{
-              isoWeek().weekNumber
-            }}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Project</th>
-              @for (date of weekDates(); track $index) {
-                <th scope="col">
-                  <span class="day-label">{{ formatDayLabel(date) }}</span>
-                </th>
-              }
-              <th scope="col">Project total</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (project of projects(); track project.id) {
+    @if (visibleProjects().length > 0) {
+      <section class="grid-card" aria-label="Weekly working hours">
+        <div class="table-scroll">
+          <table>
+            <caption class="visually-hidden">
+              Working hours by project and day for week
+              {{
+                isoWeek().weekNumber
+              }}
+            </caption>
+            <thead>
               <tr>
-                <th scope="row" class="project-name">{{ project.name }}</th>
-                @for (date of weekDates(); track $index; let dayIndex = $index) {
-                  <td>
-                    @if (totals().minutesByProject[project.id][dayIndex] > 0) {
-                      {{ formatTime(totals().minutesByProject[project.id][dayIndex]) }}
-                    } @else {
-                      <span class="empty-value">-</span>
-                    }
-                  </td>
+                <th scope="col">Project</th>
+                @for (date of weekDates(); track $index) {
+                  <th scope="col">
+                    <span class="day-label">{{ formatDayLabel(date) }}</span>
+                  </th>
                 }
-                <td class="total-cell">{{ formatTime(totals().projectTotals[project.id]) }}</td>
+                <th scope="col">Project total</th>
               </tr>
-            }
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">Daily total</th>
-              @for (date of weekDates(); track $index; let dayIndex = $index) {
-                <td>{{ formatTime(totals().dailyTotals[dayIndex]) }}</td>
+            </thead>
+            <tbody>
+              @for (project of visibleProjects(); track project.id) {
+                <tr>
+                  <th scope="row" class="project-name">{{ project.name }}</th>
+                  @for (date of weekDates(); track $index; let dayIndex = $index) {
+                    <td>
+                      @if (totals().minutesByProject[project.id][dayIndex] > 0) {
+                        {{ formatTime(totals().minutesByProject[project.id][dayIndex]) }}
+                      } @else {
+                        <span class="empty-value">-</span>
+                      }
+                    </td>
+                  }
+                  <td class="total-cell">{{ formatTime(totals().projectTotals[project.id]) }}</td>
+                </tr>
               }
-              <td>{{ formatTime(totals().weeklyTotal) }}</td>
-            </tr>
-            <tr class="weekly-total">
-              <th scope="row" colspan="8">Weekly total</th>
-              <td>{{ formatTime(totals().weeklyTotal) }}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </section>
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Daily total</th>
+                @for (date of weekDates(); track $index; let dayIndex = $index) {
+                  <td>{{ formatTime(totals().dailyTotals[dayIndex]) }}</td>
+                }
+                <td>{{ formatTime(totals().weeklyTotal) }}</td>
+              </tr>
+              <tr class="weekly-total">
+                <th scope="row" colspan="8">Weekly total</th>
+                <td>{{ formatTime(totals().weeklyTotal) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+    } @else {
+      <section class="grid-card empty-state" aria-labelledby="empty-state-title">
+        <h2 id="empty-state-title">No hours booked yet</h2>
+        <p>No working hours have been registered for the selected week.</p>
+        <div class="empty-weekly-total">
+          <span>Weekly total</span>
+          <strong>{{ formatTime(totals().weeklyTotal) }}</strong>
+        </div>
+      </section>
+    }
   }
 </main>
