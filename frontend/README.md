@@ -2,6 +2,17 @@
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
 
+## Backend database
+
+The backend uses an H2 in-memory database in MySQL compatibility mode. Flyway
+manages schema migrations and Hibernate validates the schema at startup. The
+H2 console is disabled by default; run the backend with the `local` profile to
+enable it at <http://localhost:8080/h2-console>. Automated tests use a separate
+in-memory database and do not require Docker.
+
+See [backend/README.md](../backend/README.md) for backend startup, test, and
+migration instructions.
+
 ## Development server
 
 To start a local development server, run:
