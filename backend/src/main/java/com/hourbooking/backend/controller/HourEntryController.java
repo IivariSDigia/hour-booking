@@ -22,6 +22,7 @@ import com.hourbooking.backend.dto.HourEntryResponse;
 import com.hourbooking.backend.service.HourEntryService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
 @Validated
 @RestController
@@ -49,7 +50,7 @@ public class HourEntryController {
 
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void deleteHourEntry(@PathVariable Long id) {
+	public void deleteHourEntry(@PathVariable @Positive(message = "Hour entry ID must be positive") Long id) {
 		hourEntryService.deleteHourEntry(id);
 	}
 }

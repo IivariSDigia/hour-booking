@@ -12,8 +12,15 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import jakarta.validation.ConstraintViolationException;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 @RestControllerAdvice
 public class RestExceptionHandler {
+
+	private static final Logger LOGGER = LoggerFactory.getLogger(RestExceptionHandler.class);
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	public ProblemDetail handleValidationFailure(MethodArgumentNotValidException exception) {
@@ -53,6 +60,27 @@ public class RestExceptionHandler {
 	@ExceptionHandler(InvalidDateRangeException.class)
 	public ProblemDetail handleInvalidDateRange(InvalidDateRangeException exception) {
 		return badRequest(exception.getMessage());
+	}
+
+	@ExceptionHandler(ConstraintViolationException.class)
+	public ProblemDetail handleConstraintViolation(ConstraintViolationException exception) {
+		ProblemDetail problem = badRequest("Request validation failed.");
+		Map<String, String> errors = new TreeMap<>();
+		exception.getConstraintViolations().forEach(violation -> {
+			String property = violation.getPropertyPath().toString();
+			errors.putIfAbsent(property, violation.getMessage());
+		});
+		problem.setProperty("errors", errors);
+		return problem;
+	}
+
+	@ExceptionHandler(Exception.class)
+	public ProblemDetail handleUnexpectedFailure(Exception exception) {
+		LOGGER.error("Unexpected REST request failure", exception);
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+				HttpStatus.INTERNAL_SERVER_ERROR,
+				"An unexpected error occurred.");
+		return problem;
 	}
 
 	private ProblemDetail badRequest(String detail) {

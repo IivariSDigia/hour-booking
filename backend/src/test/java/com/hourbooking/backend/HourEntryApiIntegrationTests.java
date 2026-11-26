@@ -238,6 +238,10 @@ class HourEntryApiIntegrationTests {
 		mockMvc.perform(delete("/api/hour-entries/not-a-number"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.detail").value("Invalid value for parameter 'id'."));
+
+		mockMvc.perform(delete("/api/hour-entries/0"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.detail").value("Request validation failed."));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions register(
