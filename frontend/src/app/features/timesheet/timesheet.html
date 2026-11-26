@@ -1,0 +1,109 @@
+<main class="timesheet">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Hour Booking</p>
+      <h1>Weekly timesheet</h1>
+    </div>
+    <div class="week-summary" aria-live="polite">
+      <span class="week-number">Week {{ isoWeek().weekNumber }}, {{ isoWeek().weekYear }}</span>
+      <span class="week-range">{{ weekRange() }}</span>
+    </div>
+  </header>
+
+  <nav class="week-navigation" aria-label="Timesheet week navigation">
+    <button
+      type="button"
+      class="secondary-button"
+      aria-label="Previous week"
+      (click)="goToPreviousWeek()"
+    >
+      <span aria-hidden="true">&larr;</span>
+      Previous week
+    </button>
+    <button type="button" class="secondary-button" (click)="goToCurrentWeek()">Current week</button>
+    <button type="button" class="secondary-button" aria-label="Next week" (click)="goToNextWeek()">
+      Next week
+      <span aria-hidden="true">&rarr;</span>
+    </button>
+  </nav>
+
+  @if (projectsLoading() || entriesLoading()) {
+    <p class="status-message" role="status">
+      @if (projectsLoading()) {
+        Loading projects...
+      }
+      @if (entriesLoading()) {
+        Loading hours for this week...
+      }
+    </p>
+  }
+
+  @if (projectsError() || entriesError()) {
+    <div class="error-message" role="alert">
+      @if (projectsError()) {
+        <p>Could not load projects. Please try again.</p>
+      }
+      @if (entriesError()) {
+        <p>Could not load working hours for this week. Please try again.</p>
+      }
+      <button type="button" class="secondary-button" (click)="retryFailedRequests()">Retry</button>
+    </div>
+  }
+
+  @if (showGrid()) {
+    <section class="grid-card" aria-label="Weekly working hours">
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">
+            Working hours by project and day for week
+            {{
+              isoWeek().weekNumber
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Project</th>
+              @for (date of weekDates(); track $index) {
+                <th scope="col">
+                  <span class="day-name">{{ date | date: 'EEEE' }}</span>
+                  <span class="day-date">{{ date | date: 'MMM d' }}</span>
+                </th>
+              }
+              <th scope="col">Project total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (project of projects(); track project.id) {
+              <tr>
+                <th scope="row" class="project-name">{{ project.name }}</th>
+                @for (date of weekDates(); track $index; let dayIndex = $index) {
+                  <td>
+                    @if (totals().minutesByProject[project.id][dayIndex] > 0) {
+                      {{ formatTime(totals().minutesByProject[project.id][dayIndex]) }}
+                    } @else {
+                      <span class="empty-value">-</span>
+                    }
+                  </td>
+                }
+                <td class="total-cell">{{ formatTime(totals().projectTotals[project.id]) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Daily total</th>
+              @for (date of weekDates(); track $index; let dayIndex = $index) {
+                <td>{{ formatTime(totals().dailyTotals[dayIndex]) }}</td>
+              }
+              <td>{{ formatTime(totals().weeklyTotal) }}</td>
+            </tr>
+            <tr class="weekly-total">
+              <th scope="row" colspan="8">Weekly total</th>
+              <td>{{ formatTime(totals().weeklyTotal) }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  }
+</main>

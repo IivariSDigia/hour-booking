@@ -1,12 +1,18 @@
+import { of } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { HourEntryService } from './core/services/hour-entry.service';
+import { ProjectService } from './core/services/project.service';
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-    })
-      .compileComponents();
+      providers: [
+        { provide: HourEntryService, useValue: { getHourEntries: () => of([]) } },
+        { provide: ProjectService, useValue: { getProjects: () => of([]) } },
+      ],
+    }).compileComponents();
   });
 
   it('should create the app', () => {
@@ -15,10 +21,10 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render title', async () => {
+  it('should display the weekly timesheet', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, frontend');
+    expect(compiled.querySelector('h1')?.textContent).toContain('Weekly timesheet');
   });
 });

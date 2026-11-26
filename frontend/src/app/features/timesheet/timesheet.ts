@@ -1,0 +1,174 @@
+import { DatePipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, finalize, map, of, Subject, switchMap } from 'rxjs';
+import { HourEntry } from '../../core/models/hour-entry.model';
+import { Project } from '../../core/models/project.model';
+import { HourEntryService } from '../../core/services/hour-entry.service';
+import { ProjectService } from '../../core/services/project.service';
+import {
+  addWeeks,
+  aggregateTimesheet,
+  formatDateOnly,
+  formatDuration,
+  getCurrentWeek,
+  getIsoWeek,
+  getWeekDates,
+} from './timesheet.utils';
+
+type WeekRequestResult = { key: string; entries: HourEntry[] } | { key: string; error: unknown };
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe],
+  selector: 'app-timesheet',
+  styleUrl: './timesheet.scss',
+  templateUrl: './timesheet.html',
+})
+export class Timesheet {
+  private readonly hourEntryService = inject(HourEntryService);
+  private readonly projectService = inject(ProjectService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly weekRequests = new Subject<{ monday: Date; key: string }>();
+
+  protected readonly projects = signal<Project[]>([]);
+  protected readonly hourEntries = signal<HourEntry[]>([]);
+  protected readonly selectedMonday = signal(getCurrentWeek());
+  protected readonly projectsLoading = signal(false);
+  protected readonly entriesLoading = signal(false);
+  protected readonly projectsError = signal(false);
+  protected readonly entriesError = signal(false);
+  protected readonly weekDates = computed(() => getWeekDates(this.selectedMonday()));
+  protected readonly isoWeek = computed(() => getIsoWeek(this.selectedMonday()));
+  protected readonly weekRange = computed(() => {
+    const dates = this.weekDates();
+    return `${this.formatDateLabel(dates[0])} – ${this.formatDateLabel(dates[6])}`;
+  });
+  protected readonly totals = computed(() =>
+    aggregateTimesheet(this.projects(), this.hourEntries(), this.weekDates()),
+  );
+  protected readonly showGrid = computed(
+    () =>
+      !this.projectsLoading() &&
+      !this.entriesLoading() &&
+      !this.projectsError() &&
+      !this.entriesError(),
+  );
+
+  constructor() {
+    this.weekRequests
+      .pipe(
+        switchMap(({ monday, key }) => {
+          const dates = getWeekDates(monday);
+          this.entriesLoading.set(true);
+          this.entriesError.set(false);
+          this.hourEntries.set([]);
+
+          return this.hourEntryService
+            .getHourEntries(formatDateOnly(dates[0]), formatDateOnly(dates[6]))
+            .pipe(
+              map((entries): WeekRequestResult => ({ key, entries })),
+              catchError((error: unknown) => of<WeekRequestResult>({ key, error })),
+              finalize(() => {
+                if (this.selectedWeekKey() === key) {
+                  this.entriesLoading.set(false);
+                }
+              }),
+            );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        if (result.key !== this.selectedWeekKey()) {
+          return;
+        }
+
+        if ('error' in result) {
+          this.entriesError.set(true);
+          return;
+        }
+
+        this.hourEntries.set(result.entries);
+      });
+  }
+
+  ngOnInit(): void {
+    this.loadProjects();
+    this.loadSelectedWeek();
+  }
+
+  protected goToPreviousWeek(): void {
+    this.selectWeek(addWeeks(this.selectedMonday(), -1));
+  }
+
+  protected goToNextWeek(): void {
+    this.selectWeek(addWeeks(this.selectedMonday(), 1));
+  }
+
+  protected goToCurrentWeek(): void {
+    this.selectWeek(getCurrentWeek());
+  }
+
+  protected retryFailedRequests(): void {
+    if (this.projectsError()) {
+      this.loadProjects();
+    }
+    if (this.entriesError()) {
+      this.loadSelectedWeek();
+    }
+  }
+
+  protected formatTime(minutes: number): string {
+    return formatDuration(minutes);
+  }
+
+  protected formatDateLabel(date: Date): string {
+    return date.toLocaleDateString('en-US', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+
+  private selectedWeekKey(): string {
+    return formatDateOnly(this.selectedMonday());
+  }
+
+  private selectWeek(monday: Date): void {
+    if (formatDateOnly(monday) === this.selectedWeekKey()) {
+      return;
+    }
+
+    this.selectedMonday.set(monday);
+    this.loadSelectedWeek();
+  }
+
+  private loadSelectedWeek(): void {
+    this.entriesError.set(false);
+    this.hourEntries.set([]);
+    this.weekRequests.next({ monday: this.selectedMonday(), key: this.selectedWeekKey() });
+  }
+
+  private loadProjects(): void {
+    this.projectsLoading.set(true);
+    this.projectsError.set(false);
+
+    this.projectService
+      .getProjects()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.projectsLoading.set(false)),
+      )
+      .subscribe({
+        next: (projects) => this.projects.set(projects),
+        error: () => this.projectsError.set(true),
+      });
+  }
+}

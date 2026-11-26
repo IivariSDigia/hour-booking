@@ -1,0 +1,222 @@
+:host {
+  display: block;
+  min-height: 100vh;
+  background: #f4f6f8;
+  color: #1d2939;
+}
+
+.timesheet {
+  box-sizing: border-box;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 3rem 2.5rem;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  color: #526174;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
+  letter-spacing: -0.04em;
+}
+
+.week-summary {
+  display: grid;
+  justify-items: end;
+  gap: 0.35rem;
+}
+
+.week-number {
+  color: #1d2939;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.week-range {
+  color: #667085;
+  font-size: 0.95rem;
+}
+
+.week-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+button {
+  min-height: 2.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #25364a;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 0.9rem;
+}
+
+button:hover {
+  background: #f0f4f8;
+}
+
+button:focus-visible {
+  outline: 3px solid #7bb4f5;
+  outline-offset: 2px;
+}
+
+.status-message,
+.error-message {
+  margin: 0 0 1rem;
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.status-message {
+  background: #eaf2fb;
+  color: #25496d;
+}
+
+.error-message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: #fff0ef;
+  color: #8d2924;
+}
+
+.error-message p {
+  margin: 0;
+}
+
+.grid-card {
+  overflow: hidden;
+  border: 1px solid #e1e6ed;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(16 24 40 / 5%);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: collapse;
+  text-align: right;
+}
+
+th,
+td {
+  border-bottom: 1px solid #e8ecf1;
+  padding: 1rem 1.1rem;
+  white-space: nowrap;
+}
+
+thead th {
+  background: #f8fafc;
+  color: #536273;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+thead th:first-child,
+tbody th,
+tfoot th {
+  text-align: left;
+}
+
+.day-name,
+.day-date {
+  display: block;
+}
+
+.day-name {
+  margin-bottom: 0.35rem;
+}
+
+.day-date {
+  color: #7a8796;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-transform: none;
+}
+
+.project-name {
+  color: #27374a;
+  font-weight: 600;
+}
+
+.total-cell {
+  color: #27374a;
+  font-weight: 700;
+}
+
+.empty-value {
+  color: #a0a9b5;
+}
+
+tfoot th,
+tfoot td {
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+tfoot tr:last-child th,
+tfoot tr:last-child td {
+  border-bottom: 0;
+}
+
+.weekly-total th,
+.weekly-total td {
+  background: #eaf2fb;
+  color: #163f67;
+  font-size: 1rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 700px) {
+  .timesheet {
+    padding: 2rem 1rem;
+  }
+
+  .page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .week-summary {
+    justify-items: start;
+  }
+}
