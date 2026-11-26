@@ -7,10 +7,14 @@ param(
 $ErrorActionPreference = 'Stop'
 $script:FailureCount = 0
 $script:CreatedEntryIds = [System.Collections.Generic.List[long]]::new()
+$script:AllCreatedEntryIds = [System.Collections.Generic.List[long]]::new()
 $script:ProjectsSnapshot = @()
 $script:InitialRangeEntries = @()
+$script:BaselineCaptured = $false
 $script:TestStartDate = $null
 $script:TestEndDate = $null
+$script:CleanupStartDate = $null
+$script:CleanupEndDate = $null
 $script:SelectedProjectId = $null
 $script:FirstEntry = $null
 $script:SecondEntry = $null
@@ -38,6 +42,20 @@ function Get-ApiUri {
     return $BaseUrl.TrimEnd('/') + $Path
 }
 
+function Get-RestCollection {
+    param([string]$Uri)
+
+    $response = Invoke-RestMethod -Uri $Uri -Method Get
+    if ($null -eq $response) {
+        return ,@()
+    }
+    if ($response -is [System.Array]) {
+        return ,$response
+    }
+
+    return ,@($response)
+}
+
 function Get-HourEntries {
     param(
         [string]$BaseUrl,
@@ -48,7 +66,15 @@ function Get-HourEntries {
     $uri = Get-ApiUri -BaseUrl $BaseUrl -Path (
         '/api/hour-entries?startDate={0}&endDate={1}' -f $StartDate, $EndDate
     )
-    return Invoke-RestMethod -Uri $uri -Method Get
+    $response = Invoke-RestMethod -Uri $uri -Method Get
+    if ($null -eq $response) {
+        return ,@()
+    }
+    if ($response -is [System.Array]) {
+        return ,$response
+    }
+
+    return ,@($response)
 }
 
 function Get-ResponseStatusCode {
@@ -89,7 +115,9 @@ function New-SmokeEntry {
 
     $entry = $response.Content | ConvertFrom-Json
     if ($null -ne $entry.id) {
-        [void]$script:CreatedEntryIds.Add([long]$entry.id)
+        $entryId = [long]$entry.id
+        [void]$script:CreatedEntryIds.Add($entryId)
+        [void]$script:AllCreatedEntryIds.Add($entryId)
     }
 
     Assert-True ([int]$response.StatusCode -eq 201) (
@@ -134,7 +162,7 @@ function Invoke-Scenario {
 try {
     $null = Invoke-Scenario 'Retrieve predefined projects from the backend' {
         $uri = Get-ApiUri -BaseUrl $BackendBaseUrl -Path '/api/projects'
-        $script:ProjectsSnapshot = @(Invoke-RestMethod -Uri $uri -Method Get)
+        $script:ProjectsSnapshot = Get-RestCollection -Uri $uri
         Assert-True ($script:ProjectsSnapshot.Count -gt 0) 'The projects response was empty.'
 
         $projectNames = @($script:ProjectsSnapshot | ForEach-Object { $_.name })
@@ -167,16 +195,26 @@ try {
             'yyyy-MM-dd',
             [System.Globalization.CultureInfo]::InvariantCulture
         )
-        $script:SelectedProjectId = [long]$script:ProjectsSnapshot[0].id
-        $script:InitialRangeEntries = @(
-            Get-HourEntries `
-                -BaseUrl $BackendBaseUrl `
-                -StartDate $script:TestStartDate `
-                -EndDate $script:TestEndDate
+        $script:CleanupStartDate = [DateTime]::Today.AddDays(-1).ToString(
+            'yyyy-MM-dd',
+            [System.Globalization.CultureInfo]::InvariantCulture
         )
+        $script:CleanupEndDate = [DateTime]::Today.AddDays(2).ToString(
+            'yyyy-MM-dd',
+            [System.Globalization.CultureInfo]::InvariantCulture
+        )
+        $script:SelectedProjectId = [long]$script:ProjectsSnapshot[0].id
+        $script:InitialRangeEntries = Get-HourEntries `
+            -BaseUrl $BackendBaseUrl `
+            -StartDate $script:TestStartDate `
+            -EndDate $script:TestEndDate
+        $script:BaselineCaptured = $true
     }
 
     $script:FirstEntry = Invoke-Scenario 'Register an hour entry and receive HTTP 201' {
+        Assert-True $script:BaselineCaptured (
+            'Prerequisite failed: initial project and entry baseline capture did not complete.'
+        )
         Assert-True ($null -ne $script:SelectedProjectId) 'No project ID was retrieved.'
         $entry = New-SmokeEntry `
             -ProjectId $script:SelectedProjectId `
@@ -196,12 +234,13 @@ try {
 
     $null = Invoke-Scenario 'Retrieve the created hour entry' {
         Assert-True ($null -ne $script:FirstEntry) 'Hour entry registration did not succeed.'
-        $entries = @(
-            Get-HourEntries `
-                -BaseUrl $BackendBaseUrl `
-                -StartDate $script:TestStartDate `
-                -EndDate $script:TestStartDate
+        Assert-True $script:BaselineCaptured (
+            'Prerequisite failed: initial project and entry baseline capture did not complete.'
         )
+        $entries = Get-HourEntries `
+            -BaseUrl $BackendBaseUrl `
+            -StartDate $script:TestStartDate `
+            -EndDate $script:TestStartDate
         $created = @($entries | Where-Object { [long]$_.id -eq [long]$script:FirstEntry.id })
         Assert-True ($created.Count -eq 1) 'The created entry was not returned by the API.'
         Assert-True ([long]$created[0].projectId -eq $script:SelectedProjectId) (
@@ -216,6 +255,9 @@ try {
     }
 
     $null = Invoke-Scenario 'Include both date-range boundaries and multiple same-day entries' {
+        Assert-True $script:BaselineCaptured (
+            'Prerequisite failed: initial project and entry baseline capture did not complete.'
+        )
         Assert-True ($null -ne $script:FirstEntry) 'Initial hour entry registration did not succeed.'
         $script:SecondEntry = New-SmokeEntry `
             -ProjectId $script:SelectedProjectId `
@@ -244,12 +286,10 @@ try {
             -WorkDate $afterDate `
             -DurationMinutes 13
 
-        $entries = @(
-            Get-HourEntries `
-                -BaseUrl $BackendBaseUrl `
-                -StartDate $script:TestStartDate `
-                -EndDate $script:TestEndDate
-        )
+        $entries = Get-HourEntries `
+            -BaseUrl $BackendBaseUrl `
+            -StartDate $script:TestStartDate `
+            -EndDate $script:TestEndDate
         $returnedIds = @($entries | ForEach-Object { [long]$_.id })
         Assert-True ($returnedIds -contains [long]$script:FirstEntry.id) (
             'The start-date boundary entry was excluded.'
@@ -267,12 +307,10 @@ try {
             'An entry after the end date was included.'
         )
 
-        $startDayEntries = @(
-            Get-HourEntries `
-                -BaseUrl $BackendBaseUrl `
-                -StartDate $script:TestStartDate `
-                -EndDate $script:TestStartDate
-        )
+        $startDayEntries = Get-HourEntries `
+            -BaseUrl $BackendBaseUrl `
+            -StartDate $script:TestStartDate `
+            -EndDate $script:TestStartDate
         $sameProjectAndDate = @(
             $startDayEntries | Where-Object {
                 [long]$_.projectId -eq $script:SelectedProjectId -and
@@ -289,6 +327,9 @@ try {
     }
 
     $null = Invoke-Scenario 'Reject invalid hour-entry registration with HTTP 400' {
+        Assert-True $script:BaselineCaptured (
+            'Prerequisite failed: initial project and entry baseline capture did not complete.'
+        )
         $body = @{
             projectId = $script:SelectedProjectId
             workDate = $script:TestStartDate
@@ -314,6 +355,9 @@ try {
     }
 
     $null = Invoke-Scenario 'Return HTTP 404 when registering against an unknown project' {
+        Assert-True $script:BaselineCaptured (
+            'Prerequisite failed: initial project and entry baseline capture did not complete.'
+        )
         $body = @{
             projectId = [long]::MaxValue
             workDate = $script:TestStartDate
@@ -342,12 +386,10 @@ try {
         Assert-True ($null -ne $script:FirstEntry) 'No created entry is available to delete.'
         Remove-SmokeEntry -EntryId ([long]$script:FirstEntry.id)
 
-        $entries = @(
-            Get-HourEntries `
-                -BaseUrl $BackendBaseUrl `
-                -StartDate $script:TestStartDate `
-                -EndDate $script:TestStartDate
-        )
+        $entries = Get-HourEntries `
+            -BaseUrl $BackendBaseUrl `
+            -StartDate $script:TestStartDate `
+            -EndDate $script:TestStartDate
         $remainingPeer = @(
             $entries | Where-Object { [long]$_.id -eq [long]$script:SecondEntry.id }
         )
@@ -380,12 +422,13 @@ try {
     }
 
     $null = Invoke-Scenario 'Preserve unrelated entries and all projects' {
-        $entries = @(
-            Get-HourEntries `
-                -BaseUrl $BackendBaseUrl `
-                -StartDate $script:TestStartDate `
-                -EndDate $script:TestEndDate
+        Assert-True $script:BaselineCaptured (
+            'Prerequisite failed: initial project and entry baseline capture did not complete.'
         )
+        $entries = Get-HourEntries `
+            -BaseUrl $BackendBaseUrl `
+            -StartDate $script:TestStartDate `
+            -EndDate $script:TestEndDate
         foreach ($existing in $script:InitialRangeEntries) {
             $preserved = @(
                 $entries | Where-Object { [long]$_.id -eq [long]$existing.id }
@@ -400,9 +443,9 @@ try {
             ) "Pre-existing hour entry $($existing.id) was changed."
         }
 
-        $projects = @(Invoke-RestMethod -Uri (
+        $projects = Get-RestCollection -Uri (
             Get-ApiUri -BaseUrl $BackendBaseUrl -Path '/api/projects'
-        ) -Method Get)
+        )
         Assert-True ($projects.Count -eq $script:ProjectsSnapshot.Count) (
             'The project list changed during the smoke test.'
         )
@@ -418,10 +461,11 @@ try {
     }
 
     $null = Invoke-Scenario 'Retrieve projects through the Angular development proxy' {
-        $proxyProjects = @(
-            Invoke-RestMethod -Uri (
-                Get-ApiUri -BaseUrl $FrontendBaseUrl -Path '/api/projects'
-            ) -Method Get
+        Assert-True ($script:ProjectsSnapshot.Count -gt 0) (
+            'Prerequisite failed: predefined project retrieval did not complete.'
+        )
+        $proxyProjects = Get-RestCollection -Uri (
+            Get-ApiUri -BaseUrl $FrontendBaseUrl -Path '/api/projects'
         )
         Assert-True ($proxyProjects.Count -eq $script:ProjectsSnapshot.Count) (
             'The proxy returned a different number of projects than the backend.'
@@ -450,14 +494,21 @@ finally {
         }
     }
 
-    if ($script:InitialRangeEntries.Count -gt 0 -or $null -ne $script:TestStartDate) {
+    if ($script:BaselineCaptured) {
         $null = Invoke-Scenario 'Verify pre-existing entries and projects remain after cleanup' {
-            $entries = @(
-                Get-HourEntries `
-                    -BaseUrl $BackendBaseUrl `
-                    -StartDate $script:TestStartDate `
-                    -EndDate $script:TestEndDate
-            )
+            $entries = Get-HourEntries `
+                -BaseUrl $BackendBaseUrl `
+                -StartDate $script:CleanupStartDate `
+                -EndDate $script:CleanupEndDate
+            foreach ($entryId in $script:AllCreatedEntryIds) {
+                $remainingCreatedEntry = @(
+                    $entries | Where-Object { [long]$_.id -eq $entryId }
+                )
+                Assert-True ($remainingCreatedEntry.Count -eq 0) (
+                    "Smoke-test entry $entryId remained after cleanup."
+                )
+            }
+
             foreach ($existing in $script:InitialRangeEntries) {
                 $preserved = @(
                     $entries | Where-Object { [long]$_.id -eq [long]$existing.id }
@@ -467,15 +518,18 @@ finally {
                 )
             }
 
-            $projects = @(
-                Invoke-RestMethod -Uri (
-                    Get-ApiUri -BaseUrl $BackendBaseUrl -Path '/api/projects'
-                ) -Method Get
+            $projects = Get-RestCollection -Uri (
+                Get-ApiUri -BaseUrl $BackendBaseUrl -Path '/api/projects'
             )
             Assert-True ($projects.Count -eq $script:ProjectsSnapshot.Count) (
                 'The project list changed after smoke-test cleanup.'
             )
         }
+    } else {
+        $script:FailureCount++
+        Write-Host (
+            '[FAIL] Verify pre-existing entries and projects remain after cleanup - skipped because the initial baseline capture did not complete.'
+        ) -ForegroundColor Red
     }
 }
 
