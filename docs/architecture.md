@@ -220,7 +220,7 @@ Database migrations shall avoid unnecessary database-specific SQL to simplify a 
 
 - REST endpoints shall use the `/api` prefix.
 - Request and response bodies shall use JSON.
-- Dates shall use the ISO 8601 date format: `YYYY-MM-DD`.
+- REST API dates shall use the ISO 8601 date format: `yyyy-MM-dd`.
 - Working time shall be represented as integer minutes.
 - API request and response DTOs shall be separate from persistence entities.
 
@@ -287,13 +287,29 @@ Invalid request: HTTP 400.
 
 Unknown project: HTTP 404.
 
-### 7.5 Error Handling
+### 7.5 Delete an Hour Entry
+
+Method: DELETE
+
+Endpoint: `/api/hour-entries/{id}`
+
+The controller shall delegate deletion to the service layer. The service shall delete only the specified hour entry.
+
+Successful deletion: HTTP 204 No Content.
+
+Unknown hour entry: HTTP 404 Not Found, using the centralized ProblemDetail error handling.
+
+Deleting an entry shall not affect other entries for the same project and work date. No database schema changes are required.
+
+### 7.6 Error Handling
 
 Centralized REST exception handling shall be implemented using `@RestControllerAdvice`.
 
 Error responses shall use a consistent structure, preferably Spring ProblemDetail.
 
 Internal implementation details and stack traces shall not be exposed to the frontend.
+
+The deletion endpoint shall use the same centralized error handling as the other REST endpoints.
 
 ## 8. Frontend Architecture
 
@@ -310,6 +326,8 @@ The frontend shall use:
 
 NgModules shall not be introduced unnecessarily.
 
+All user-facing dates shall use European formatting: full dates as `dd.MM.yyyy` and timesheet column headers optionally as `dd.MM.`. Native HTML date inputs may display according to the browser or operating system locale, which the application cannot reliably override across browsers. Use European formatting for date inputs where technically supported. The application language remains English, calendar weeks start on Monday, and ISO week numbering is unchanged. API dates remain ISO `yyyy-MM-dd`; database date storage is unchanged.
+
 ### 8.2 Timesheet Feature
 
 The timesheet feature shall be responsible for:
@@ -319,7 +337,10 @@ The timesheet feature shall be responsible for:
 - Loading predefined projects.
 - Loading registered hour entries.
 - Displaying the weekly timesheet grid.
+- Displaying only projects with registered hours during the selected week and an understandable empty state when there are none.
 - Calculating daily, project and weekly totals.
+- Showing the individual entries for a project and work date when the corresponding timesheet cell is selected.
+- Refreshing the timesheet and recalculating totals after an entry is deleted.
 - Opening or displaying the hour registration form.
 - Refreshing the timesheet after successful registration.
 
@@ -336,6 +357,7 @@ The hour entry component shall be responsible for:
 - Converting hours and minutes into total minutes.
 - Submitting the hour entry.
 - Displaying validation and submission errors.
+- Confirming deletion and preventing duplicate deletion submissions while a request is in progress.
 
 ### 8.4 API Services
 
@@ -345,6 +367,8 @@ The following services shall be introduced:
 
 - ProjectService
 - HourEntryService
+
+`HourEntryService` shall use the existing hour-entry retrieval endpoint to obtain individual entries and shall support deleting an individual entry through `DELETE /api/hour-entries/{id}`. No separate retrieval endpoint shall be added for this purpose.
 
 Components shall not directly implement HTTP requests.
 
@@ -419,6 +443,7 @@ Integration tests shall verify:
 - Repository functionality.
 - REST API functionality.
 - Hour entry persistence and retrieval.
+- Hour entry deletion, including HTTP 204 for successful deletion, HTTP 404 for an unknown identifier, and verification that other entries for the same project and date remain unchanged.
 - Invalid request handling.
 
 Integration tests shall use an isolated H2 in-memory database.
@@ -431,7 +456,10 @@ Frontend tests shall cover:
 
 - Working time calculations.
 - Week navigation and date calculations.
+- European date formatting, while preserving ISO API date values.
 - Hour entry validation.
+- Timesheet project visibility and empty-week behavior.
+- Individual entry display, deletion confirmation, prevention of duplicate deletion submissions, and total recalculation.
 - API service functionality where appropriate.
 
 ### 10.4 Test Execution
@@ -469,7 +497,7 @@ The architecture shall allow future implementation of:
 - Authentication and authorization.
 - Multiple users.
 - Project administration.
-- Editing and deleting hour entries.
+- Editing existing hour entries.
 - Approval workflows.
 - Reporting.
 - Persistent MySQL database storage.

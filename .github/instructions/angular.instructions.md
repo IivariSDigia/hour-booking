@@ -55,6 +55,8 @@ applyTo: "frontend/**"
 - Use relative API URLs beginning with `/api`.
 - Use the Angular development proxy for local backend communication.
 - Handle loading states and HTTP errors appropriately.
+- Extend `HourEntryService` to support deleting an individual hour entry. Reuse the existing hour-entry retrieval API to obtain entry details; do not add a separate retrieval endpoint unless technically necessary and approved.
+- Require confirmation before deletion and prevent duplicate deletion submissions while a request is in progress.
 
 ## Working Time
 
@@ -69,7 +71,9 @@ applyTo: "frontend/**"
 
 - Calendar weeks start on Monday and end on Sunday.
 - Use ISO week numbering.
-- Represent API work dates using `YYYY-MM-DD`.
+- Display user-facing dates in European format: `dd.MM.yyyy` for full dates and optionally `dd.MM.` for timesheet column headers.
+- Use European date formatting in date input controls where technically supported. Native HTML date inputs may render according to browser or operating system locale and cannot be reliably forced to a particular display format across browsers.
+- Represent API work dates using ISO `yyyy-MM-dd`.
 - Avoid unintended timezone conversions when handling date-only values.
 - Ensure week navigation works across month and year boundaries.
 

@@ -25,11 +25,16 @@ The application user interface shall be implemented in English.
 The application shall provide a weekly timesheet grid.
 
 - The week shall start on Monday and end on Sunday.
+- The week shall use ISO week numbering.
 - Each day shall be represented by a separate column.
-- Projects shall be represented by rows.
+- Only projects with registered working hours during the selected week shall be represented by rows.
+- Projects without registered working hours during the selected week shall not appear as empty rows.
 - Each cell shall display the total registered working time for the corresponding project and day.
 - The current calendar week shall be displayed by default.
 - Days without registered working hours shall display an empty value or zero.
+- If the selected week contains no registered working hours, the timesheet shall display an understandable empty state, such as "No hours booked yet".
+- Week navigation and hour registration shall remain available when the timesheet is empty.
+- The weekly total shall be zero when no hours are registered.
 
 ### FR-002 – Week Navigation
 
@@ -55,12 +60,15 @@ The user shall be able to save the entry or cancel the registration.
 
 After successfully saving an entry, the weekly timesheet shall be refreshed to reflect the registered working hours.
 
+A project shall appear in the selected week's timesheet when its first hour entry is registered for that week. It shall disappear from the timesheet when its last hour entry for that week is removed.
+
 ### FR-004 – Project Selection
 
 The application shall provide predefined projects stored in the database.
 
 - Available projects shall be retrieved from the backend.
 - The user shall select a project when registering working hours.
+- All predefined projects shall remain available in the hour registration form, including projects with no hours registered during the selected week.
 - Project data shall be initialized through database migrations.
 - Project creation, modification and deletion are outside the scope of the MVP.
 
@@ -108,7 +116,31 @@ The application shall provide understandable error messages when:
 - Loading projects fails.
 - Loading registered working hours fails.
 - Saving working hours fails.
+- Deleting a working hour entry fails.
 - Input validation fails.
+
+### FR-010 – Date Formatting
+
+- The application language shall remain English.
+- All user-facing dates shall use European date formatting.
+- Full dates shall be displayed in `dd.MM.yyyy` format.
+- Timesheet column headers may use the shorter `dd.MM.` format.
+- Date input controls shall use European date formatting where technically supported.
+- Native HTML date inputs may display dates according to the browser or operating system locale. Their displayed format cannot be reliably controlled by the application across browsers; the application shall retain the native control where appropriate and shall not treat its localized display as the REST date format.
+- Weeks shall start on Monday and use ISO week numbering.
+- REST API date values shall continue to use ISO `yyyy-MM-dd` format.
+- Database date storage shall remain unchanged.
+
+### FR-011 – Delete Hour Entries
+
+- The user shall be able to view individual hour entries for a project and work date by selecting the corresponding timesheet cell.
+- Individual entries shall display their registered duration.
+- The user shall be able to delete an individual hour entry after confirming the deletion.
+- Deleting an entry shall not affect other entries associated with the same project and work date.
+- The timesheet shall refresh after successful deletion, and daily, project and weekly totals shall be recalculated.
+- A failed deletion shall display an understandable error message.
+- Duplicate deletion submissions shall be prevented while a deletion is in progress.
+- Editing existing hour entries remains outside the scope of the MVP.
 
 ## 3. User Interface Requirements
 
@@ -127,7 +159,7 @@ The application shall provide a single main screen containing:
 
 The hour registration form shall contain:
 
-- Date picker.
+- Date picker using European date formatting where technically supported.
 - Project selection.
 - Hours input.
 - Minutes input.
@@ -140,6 +172,13 @@ The hour registration form shall contain:
 - The application shall provide feedback after successful and unsuccessful operations.
 - Required fields shall be clearly indicated.
 - The application shall primarily support desktop browsers.
+
+### UI-004 – Individual Hour Entries
+
+- Selecting a timesheet cell shall allow the user to view its individual hour entries and their durations.
+- The user shall be able to request deletion of an individual entry and shall be asked to confirm before it is deleted.
+- The interface shall prevent repeated deletion submissions while the request is in progress.
+- An understandable empty state shall be displayed when the selected week has no registered hours.
 
 ## 4. Non-Functional Requirements
 
@@ -170,7 +209,7 @@ The application shall be designed to allow future extensions, including:
 - Authentication and authorization.
 - Multiple users.
 - Project management.
-- Editing and deleting hour entries.
+- Editing existing hour entries.
 - Migration to a persistent MySQL database.
 
 ## 5. Out of Scope
@@ -183,7 +222,6 @@ The following functionality is explicitly excluded from the MVP:
 - Multiple users.
 - Project administration.
 - Editing existing hour entries.
-- Deleting existing hour entries.
 - Approval workflows.
 - Reporting and data exports.
 - External system integrations.
@@ -202,7 +240,16 @@ The MVP shall be considered complete when:
 - The user can register working hours against a project and date.
 - Invalid hour entries are rejected.
 - Successfully registered working hours appear in the weekly timesheet.
+- Only projects with registered hours in the selected week appear in the timesheet; projects without hours remain available in the registration form.
+- A project appears in the timesheet after its first entry for the selected week and disappears after its last entry for that week is removed.
+- An empty week displays an understandable empty state, keeps week navigation and hour registration available, and has a zero weekly total.
 - Multiple entries for the same project and date are aggregated correctly.
 - Daily, project and weekly totals are calculated correctly.
+- User-facing dates use `dd.MM.yyyy` or, for timesheet column headers, `dd.MM.`; native date input display may follow the browser or operating system locale.
+- API work dates remain ISO `yyyy-MM-dd`, and database date storage is unchanged.
+- Selecting a timesheet cell displays its individual entries and registered durations.
+- The user can confirm and delete an individual entry without affecting other entries in the same cell.
+- Successful deletion refreshes the timesheet and recalculates daily, project and weekly totals.
+- Failed deletion displays an understandable error, and duplicate deletion submissions are prevented.
 - Registered hours remain available when refreshing the browser while the backend remains running.
 - Automated backend tests pass.
