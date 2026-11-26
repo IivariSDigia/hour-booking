@@ -1,10 +1,4 @@
-<dialog
-  #dialog
-  class="registration-dialog"
-  aria-labelledby="registration-title"
-  aria-describedby="registration-description"
-  (cancel)="cancel($event)"
->
+<div class="registration-dialog">
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <header class="dialog-header">
       <div>
@@ -27,7 +21,6 @@
       <div class="field">
         <label for="projectId">Project <span aria-hidden="true">*</span></label>
         <select
-          #projectSelect
           id="projectId"
           formControlName="projectId"
           required
@@ -35,7 +28,7 @@
           [attr.aria-describedby]="showFieldError('projectId') ? 'project-error' : null"
         >
           <option [ngValue]="null" disabled>Select a project</option>
-          @for (project of projects(); track project.id) {
+          @for (project of projects; track project.id) {
             <option [ngValue]="project.id">{{ project.name }}</option>
           }
         </select>
@@ -46,14 +39,20 @@
 
       <div class="field">
         <label for="workDate">Work date <span aria-hidden="true">*</span></label>
-        <input
-          id="workDate"
-          type="date"
-          formControlName="workDate"
-          required
-          [attr.aria-invalid]="showFieldError('workDate')"
-          [attr.aria-describedby]="showFieldError('workDate') ? 'work-date-error' : null"
-        />
+        <mat-form-field class="date-picker-field" appearance="outline">
+          <input
+            id="workDate"
+            matInput
+            [matDatepicker]="workDatePicker"
+            formControlName="workDate"
+            placeholder="dd.MM.yyyy"
+            required
+            [attr.aria-invalid]="showFieldError('workDate')"
+            [attr.aria-describedby]="showFieldError('workDate') ? 'work-date-error' : null"
+          />
+          <mat-datepicker-toggle matIconSuffix [for]="workDatePicker" />
+          <mat-datepicker #workDatePicker />
+        </mat-form-field>
         @if (showFieldError('workDate')) {
           <p id="work-date-error" class="field-error" role="alert">Enter a valid work date.</p>
         }
@@ -145,4 +144,4 @@
       </button>
     </footer>
   </form>
-</dialog>
+</div>

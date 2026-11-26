@@ -77,8 +77,7 @@
               <th scope="col">Project</th>
               @for (date of weekDates(); track $index) {
                 <th scope="col">
-                  <span class="day-name">{{ date | date: 'EEEE' }}</span>
-                  <span class="day-date">{{ date | date: 'MMM d' }}</span>
+                  <span class="day-label">{{ formatDayLabel(date) }}</span>
                 </th>
               }
               <th scope="col">Project total</th>
@@ -117,14 +116,5 @@
         </table>
       </div>
     </section>
-  }
-
-  @if (registrationOpen()) {
-    <app-hour-registration
-      [projects]="projects()"
-      [selectedMonday]="selectedMonday()"
-      (saved)="handleRegistrationSaved($event)"
-      (cancelled)="closeRegistration()"
-    />
   }
 </main>

@@ -67,6 +67,28 @@ export function formatDateOnly(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+export function formatEuropeanDate(date: Date): string {
+  const day = date.getDate().toString().padStart(2, '0');
+  const month = (date.getMonth() + 1).toString().padStart(2, '0');
+  const year = date.getFullYear().toString().padStart(4, '0');
+  return `${day}.${month}.${year}`;
+}
+
+export function formatEuropeanShortDate(date: Date): string {
+  const day = date.getDate().toString().padStart(2, '0');
+  const month = (date.getMonth() + 1).toString().padStart(2, '0');
+  return `${day}.${month}.`;
+}
+
+export function formatWeekdayDate(date: Date): string {
+  const weekday = date.toLocaleDateString('en-US', { weekday: 'short' });
+  return `${weekday} ${formatEuropeanShortDate(date)}`;
+}
+
+export function formatWeekDateRange(startDate: Date, endDate: Date): string {
+  return `${formatEuropeanDate(startDate)} – ${formatEuropeanDate(endDate)}`;
+}
+
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;

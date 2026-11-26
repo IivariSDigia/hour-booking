@@ -4,7 +4,7 @@
 
 .registration-dialog {
   box-sizing: border-box;
-  width: min(100% - 2rem, 34rem);
+  width: 100%;
   max-height: min(90vh, 48rem);
   overflow-y: auto;
   border: 1px solid #e1e6ed;
@@ -13,10 +13,6 @@
   background: #fff;
   color: inherit;
   box-shadow: 0 20px 60px rgb(16 24 40 / 25%);
-}
-
-.registration-dialog::backdrop {
-  background: rgb(16 24 40 / 55%);
 }
 
 .registration-dialog form {
@@ -130,6 +126,17 @@ select {
   color: #1d2939;
   font: inherit;
   padding: 0.55rem 0.65rem;
+}
+
+.date-picker-field {
+  width: 100%;
+}
+
+.date-picker-field input[matInput] {
+  min-height: unset;
+  border: 0;
+  padding: 0;
+  background: transparent;
 }
 
 .duration-fields {

@@ -1,15 +1,21 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { DateAdapter } from '@angular/material/core';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatDatepickerInputHarness } from '@angular/material/datepicker/testing';
+import { HourEntry } from '../../../../core/models/hour-entry.model';
 import { HourRegistration } from './hour-registration';
 import { Project } from '../../../../core/models/project.model';
-import { addWeeks, formatDateOnly, getCurrentWeek } from '../../timesheet.utils';
+import { addWeeks, formatEuropeanDate, getCurrentWeek } from '../../timesheet.utils';
 
 describe('HourRegistration', () => {
   let fixture: ComponentFixture<HourRegistration>;
   let http: HttpTestingController;
-  let originalShowModal: PropertyDescriptor | undefined;
-  let originalClose: PropertyDescriptor | undefined;
+  let dialogData: { projects: Project[]; selectedMonday: Date };
+  let closeResults: Array<HourEntry | undefined>;
+  let dialogRef: { close: (result?: HourEntry) => void; disableClose: boolean };
 
   const projects: Project[] = [
     { id: 1, name: 'Project Alpha' },
@@ -17,24 +23,21 @@ describe('HourRegistration', () => {
   ];
 
   beforeEach(async () => {
-    originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
-    originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-      configurable: true,
-      value: function (this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-    });
-    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
-      configurable: true,
-      value: function (this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
+    dialogData = { projects, selectedMonday: getCurrentWeek() };
+    closeResults = [];
+    dialogRef = {
+      close: (result?: HourEntry) => closeResults.push(result),
+      disableClose: false,
+    };
 
     await TestBed.configureTestingModule({
       imports: [HourRegistration],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        { provide: MAT_DIALOG_DATA, useFactory: () => dialogData },
+        { provide: MatDialogRef, useValue: dialogRef },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     }).compileComponents();
 
     http = TestBed.inject(HttpTestingController);
@@ -44,22 +47,12 @@ describe('HourRegistration', () => {
   afterEach(() => {
     http.verify();
     fixture.destroy();
-    restoreDialogMethod('showModal', originalShowModal);
-    restoreDialogMethod('close', originalClose);
   });
 
-  function restoreDialogMethod(name: string, descriptor: PropertyDescriptor | undefined): void {
-    if (descriptor) {
-      Object.defineProperty(HTMLDialogElement.prototype, name, descriptor);
-    } else {
-      Reflect.deleteProperty(HTMLDialogElement.prototype, name);
-    }
-  }
-
   function createForm(selectedMonday: Date = getCurrentWeek()): void {
+    dialogData.projects = projects;
+    dialogData.selectedMonday = selectedMonday;
     fixture = TestBed.createComponent(HourRegistration);
-    fixture.componentRef.setInput('projects', projects);
-    fixture.componentRef.setInput('selectedMonday', selectedMonday);
     fixture.detectChanges();
   }
 
@@ -78,7 +71,7 @@ describe('HourRegistration', () => {
 
   function fillValidForm(): void {
     setField('#projectId', '1');
-    setField('#workDate', '2026-11-25');
+    setField('#workDate', '25.11.2026');
     setField('#hours', '2');
     setField('#minutes', '15');
   }
@@ -99,7 +92,7 @@ describe('HourRegistration', () => {
       'Project Beta',
     ]);
     expect((fixture.nativeElement.querySelector('#workDate') as HTMLInputElement).value).toBe(
-      formatDateOnly(new Date()),
+      formatEuropeanDate(new Date()),
     );
     expect((fixture.nativeElement.querySelector('#hours') as HTMLInputElement).value).toBe('0');
     expect((fixture.nativeElement.querySelector('#minutes') as HTMLInputElement).value).toBe('0');
@@ -112,8 +105,43 @@ describe('HourRegistration', () => {
     createForm(previousMonday);
 
     expect((fixture.nativeElement.querySelector('#workDate') as HTMLInputElement).value).toBe(
-      formatDateOnly(previousMonday),
+      formatEuropeanDate(previousMonday),
     );
+  });
+
+  it('uses English calendar labels and starts the week on Monday', () => {
+    const dateAdapter = fixture.debugElement.injector.get<DateAdapter<Date>>(DateAdapter);
+
+    expect(dateAdapter.getFirstDayOfWeek()).toBe(1);
+    expect(dateAdapter.getDayOfWeekNames('long')).toEqual([
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+    ]);
+    expect(dateAdapter.getMonthNames('long')[1]).toBe('February');
+  });
+
+  it('allows selecting a date from the calendar', async () => {
+    fixture.destroy();
+    createForm(new Date(2026, 1, 23));
+
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const dateInput = await loader.getHarness(MatDatepickerInputHarness);
+    expect(await dateInput.getValue()).toBe('23.02.2026');
+
+    await dateInput.openCalendar();
+    const calendar = await dateInput.getCalendar();
+    expect((await calendar.getCurrentViewLabel()).toLowerCase()).toContain('february 2026');
+    const februaryFifteenth = (await calendar.getCells({ text: '15' }))[0];
+    expect(await februaryFifteenth.getAriaLabel()).toContain('February 15, 2026');
+    await februaryFifteenth.select();
+    fixture.detectChanges();
+
+    expect(await dateInput.getValue()).toBe('15.02.2026');
   });
 
   it('displays valid duration as hours and minutes', () => {
@@ -126,7 +154,7 @@ describe('HourRegistration', () => {
   });
 
   it('rejects a missing project and zero duration', () => {
-    setField('#workDate', '2026-11-25');
+    setField('#workDate', '25.11.2026');
     submitForm();
 
     expect(fixture.nativeElement.textContent).toContain('Select a project.');
@@ -141,9 +169,7 @@ describe('HourRegistration', () => {
     expect(fixture.nativeElement.textContent).toContain('Enter a valid work date.');
     http.expectNone('/api/hour-entries');
 
-    const dateInput = fixture.nativeElement.querySelector('#workDate') as HTMLInputElement;
-    dateInput.type = 'text';
-    setField('#workDate', '2026-02-30');
+    setField('#workDate', '31.02.2026');
     submitForm();
     expect(fixture.nativeElement.textContent).toContain('Enter a valid work date.');
     http.expectNone('/api/hour-entries');
@@ -229,7 +255,8 @@ describe('HourRegistration', () => {
     );
     expect((fixture.nativeElement.querySelector('#hours') as HTMLInputElement).value).toBe('2');
     expect((fixture.nativeElement.querySelector('#minutes') as HTMLInputElement).value).toBe('15');
-    expect((fixture.nativeElement.querySelector('dialog') as HTMLDialogElement).open).toBe(true);
+    expect(closeResults).toEqual([]);
+    expect(fixture.nativeElement.querySelector('.registration-dialog')).not.toBeNull();
 
     setField('#minutes', '30');
     submitForm();
@@ -246,15 +273,18 @@ describe('HourRegistration', () => {
     submitForm();
 
     const request = http.expectOne('/api/hour-entries');
-    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
-    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(dialogRef.disableClose).toBe(true);
+    fixture.nativeElement.querySelector('.dialog-actions .secondary-button').click();
     fixture.detectChanges();
 
-    expect(dialog.open).toBe(true);
+    expect(closeResults).toEqual([]);
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
     http.expectNone('/api/hour-entries');
 
     request.flush({ id: 8, projectId: 1, workDate: '2026-11-25', durationMinutes: 135 });
+    expect(closeResults).toEqual([
+      { id: 8, projectId: 1, workDate: '2026-11-25', durationMinutes: 135 },
+    ]);
   });
 
   it('shows a safe message when the selected project is no longer available', () => {

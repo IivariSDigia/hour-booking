@@ -13,6 +13,7 @@ The initial implementation shall prioritize simplicity, maintainability, testabi
 ### Frontend
 
 - Angular
+- Angular Material, limited to the hour registration date picker and its required supporting components
 - TypeScript
 - Standalone components
 - Angular Reactive Forms
@@ -326,7 +327,7 @@ The frontend shall use:
 
 NgModules shall not be introduced unnecessarily.
 
-All user-facing dates shall use European formatting: full dates as `dd.MM.yyyy` and timesheet column headers optionally as `dd.MM.`. Native HTML date inputs may display according to the browser or operating system locale, which the application cannot reliably override across browsers. Use European formatting for date inputs where technically supported. The application language remains English, calendar weeks start on Monday, and ISO week numbering is unchanged. API dates remain ISO `yyyy-MM-dd`; database date storage is unchanged.
+All user-facing dates shall use European formatting: full dates as `dd.MM.yyyy` and timesheet column headers optionally as `dd.MM.`. The application language remains English, calendar weeks start on Monday, and ISO week numbering is unchanged. API dates remain ISO `yyyy-MM-dd`; database date storage is unchanged.
 
 ### 8.2 Timesheet Feature
 
@@ -358,6 +359,10 @@ The hour entry component shall be responsible for:
 - Submitting the hour entry.
 - Displaying validation and submission errors.
 - Confirming deletion and preventing duplicate deletion submissions while a request is in progress.
+
+The hour registration form shall be hosted in Angular Material `MatDialog`, which uses the CDK overlay system. Do not combine this dialog with a native modal `<dialog>` element; datepicker overlays must remain interactive and dialog focus management shall be provided by `MatDialog`.
+
+The work date control shall use Angular Material Datepicker and its required supporting form-field and input components. A scoped `NativeDateAdapter` subclass shall strictly parse and display `dd.MM.yyyy`, use the explicit `en-US` locale for English month, weekday and accessibility labels, and override the first day of week to Monday independently of locale data. The form shall retain local `Date` values and serialize them to ISO `yyyy-MM-dd` using local calendar fields before API submission. Angular Material shall not be used for unrelated UI components.
 
 ### 8.4 API Services
 
@@ -484,6 +489,7 @@ The following constraints apply to the MVP:
 - No Docker requirement.
 - No external database server requirement.
 - No external state management framework.
+- Angular Material usage is limited to the hour registration date picker and its required supporting components.
 - No unnecessary abstraction layers.
 - No authentication implementation.
 - No functionality outside the defined MVP requirements.

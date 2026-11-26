@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,17 +7,23 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { catchError, finalize, map, of, Subject, switchMap } from 'rxjs';
 import { HourEntry } from '../../core/models/hour-entry.model';
 import { Project } from '../../core/models/project.model';
 import { HourEntryService } from '../../core/services/hour-entry.service';
 import { ProjectService } from '../../core/services/project.service';
-import { HourRegistration } from './components/hour-registration/hour-registration';
+import {
+  HourRegistration,
+  HourRegistrationDialogData,
+} from './components/hour-registration/hour-registration';
 import {
   addWeeks,
   aggregateTimesheet,
   formatDateOnly,
   formatDuration,
+  formatWeekDateRange,
+  formatWeekdayDate,
   getCurrentWeek,
   getIsoWeek,
   getWeekDates,
@@ -28,12 +33,13 @@ type WeekRequestResult = { key: string; entries: HourEntry[] } | { key: string; 
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, HourRegistration],
+  imports: [MatDialogModule],
   selector: 'app-timesheet',
   styleUrl: './timesheet.scss',
   templateUrl: './timesheet.html',
 })
 export class Timesheet {
+  private readonly dialog = inject(MatDialog);
   private readonly hourEntryService = inject(HourEntryService);
   private readonly projectService = inject(ProjectService);
   private readonly destroyRef = inject(DestroyRef);
@@ -55,7 +61,7 @@ export class Timesheet {
   );
   protected readonly weekRange = computed(() => {
     const dates = this.weekDates();
-    return `${this.formatDateLabel(dates[0])} – ${this.formatDateLabel(dates[6])}`;
+    return formatWeekDateRange(dates[0], dates[6]);
   });
   protected readonly totals = computed(() =>
     aggregateTimesheet(this.projects(), this.hourEntries(), this.weekDates()),
@@ -123,16 +129,37 @@ export class Timesheet {
   }
 
   protected openRegistration(): void {
-    if (!this.canRegisterHours()) {
+    if (!this.canRegisterHours() || this.registrationOpen()) {
       return;
     }
 
     this.registrationMessage.set(null);
     this.registrationOpen.set(true);
-  }
-
-  protected closeRegistration(): void {
-    this.registrationOpen.set(false);
+    this.dialog
+      .open<HourRegistration, HourRegistrationDialogData, HourEntry>(HourRegistration, {
+        data: {
+          projects: this.projects(),
+          selectedMonday: this.selectedMonday(),
+        },
+        panelClass: 'hour-registration-dialog-panel',
+        width: '34rem',
+        maxWidth: 'calc(100vw - 2rem)',
+        maxHeight: '90vh',
+        autoFocus: '#projectId',
+        restoreFocus: true,
+        ariaLabelledBy: 'registration-title',
+        ariaDescribedBy: 'registration-description',
+        enterAnimationDuration: 0,
+        exitAnimationDuration: 0,
+      })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((entry) => {
+        this.registrationOpen.set(false);
+        if (entry) {
+          this.handleRegistrationSaved(entry);
+        }
+      });
   }
 
   protected handleRegistrationSaved(entry: HourEntry): void {
@@ -144,7 +171,6 @@ export class Timesheet {
         ? 'Hours saved successfully. The entry is for another week and is not shown in this timesheet.'
         : 'Hours saved successfully.',
     );
-    this.registrationOpen.set(false);
     this.loadSelectedWeek();
   }
 
@@ -161,12 +187,8 @@ export class Timesheet {
     return formatDuration(minutes);
   }
 
-  protected formatDateLabel(date: Date): string {
-    return date.toLocaleDateString('en-US', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
+  protected formatDayLabel(date: Date): string {
+    return formatWeekdayDate(date);
   }
 
   private selectedWeekKey(): string {

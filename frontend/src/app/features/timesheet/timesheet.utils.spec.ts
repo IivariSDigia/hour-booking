@@ -5,6 +5,10 @@ import {
   aggregateTimesheet,
   formatDateOnly,
   formatDuration,
+  formatEuropeanDate,
+  formatEuropeanShortDate,
+  formatWeekDateRange,
+  formatWeekdayDate,
   getCurrentWeek,
   getIsoWeek,
   getMonday,
@@ -45,6 +49,33 @@ describe('timesheet date calculations', () => {
 
   it('formats a local date without converting it through UTC', () => {
     expect(formatDateOnly(new Date(2026, 0, 1))).toBe('2026-01-01');
+  });
+
+  it('formats full and short European dates with leading zeroes', () => {
+    const date = new Date(2026, 1, 1);
+
+    expect(formatEuropeanDate(date)).toBe('01.02.2026');
+    expect(formatEuropeanShortDate(date)).toBe('01.02.');
+  });
+
+  it('formats timesheet day labels with English weekday names', () => {
+    expect(formatWeekdayDate(new Date(2026, 10, 26))).toBe('Thu 26.11.');
+  });
+
+  it('formats week ranges across month and year boundaries', () => {
+    expect(formatWeekDateRange(new Date(2026, 1, 23), new Date(2026, 2, 1))).toBe(
+      '23.02.2026 – 01.03.2026',
+    );
+    expect(formatWeekDateRange(new Date(2026, 11, 28), new Date(2027, 0, 3))).toBe(
+      '28.12.2026 – 03.01.2027',
+    );
+  });
+
+  it('keeps display and API dates on the same local calendar day', () => {
+    const localDate = new Date(2026, 1, 1, 0, 0, 0);
+
+    expect(formatEuropeanDate(localDate)).toBe('01.02.2026');
+    expect(formatDateOnly(localDate)).toBe('2026-02-01');
   });
 });
 

@@ -36,4 +36,14 @@ body {
   margin: 0;
   height: 100%;
 }
+
+.hour-registration-dialog-panel .mat-mdc-dialog-surface {
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+
 /* You can add global styles to this file, and also import other style files */

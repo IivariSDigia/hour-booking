@@ -1,17 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { DOCUMENT } from '@angular/common';
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
-  ElementRef,
   inject,
-  input,
   OnInit,
-  output,
   signal,
-  viewChild,
 } from '@angular/core';
 import {
   AbstractControl,
@@ -22,20 +15,32 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
+import { DateAdapter, MAT_DATE_FORMATS, MAT_DATE_LOCALE } from '@angular/material/core';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { HourEntry, HourEntryRequest } from '../../../../core/models/hour-entry.model';
 import { Project } from '../../../../core/models/project.model';
 import { HourEntryService } from '../../../../core/services/hour-entry.service';
 import { formatDateOnly, formatDuration, getCurrentWeek, getMonday } from '../../timesheet.utils';
+import { EuropeanDateAdapter, EUROPEAN_DATE_FORMATS } from './european-date-adapter';
 
-function validDateOnly(control: AbstractControl): ValidationErrors | null {
+export interface HourRegistrationDialogData {
+  projects: Project[];
+  selectedMonday: Date;
+}
+
+function validWorkDate(control: AbstractControl): ValidationErrors | null {
   const value = control.value;
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+  if (value === null) {
+    return null;
+  }
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
     return { date: true };
   }
 
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  return formatDateOnly(date) === value ? null : { date: true };
+  return null;
 }
 
 function nonNegativeInteger(control: AbstractControl): ValidationErrors | null {
@@ -73,34 +78,30 @@ const durationValidator: ValidatorFn = (control: AbstractControl): ValidationErr
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule],
+  imports: [MatDatepickerModule, MatFormFieldModule, MatInputModule, ReactiveFormsModule],
+  providers: [
+    { provide: DateAdapter, useClass: EuropeanDateAdapter },
+    { provide: MAT_DATE_LOCALE, useValue: 'en-US' },
+    { provide: MAT_DATE_FORMATS, useValue: EUROPEAN_DATE_FORMATS },
+  ],
   selector: 'app-hour-registration',
   styleUrl: './hour-registration.scss',
   templateUrl: './hour-registration.html',
 })
-export class HourRegistration implements AfterViewInit, OnInit {
+export class HourRegistration implements OnInit {
   private readonly hourEntryService = inject(HourEntryService);
-  private readonly document = inject(DOCUMENT);
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  private readonly projectSelect =
-    viewChild.required<ElementRef<HTMLSelectElement>>('projectSelect');
-  private readonly destroyRef = inject(DestroyRef);
-  private opener: HTMLElement | null = null;
+  private readonly dialogRef = inject<MatDialogRef<HourRegistration, HourEntry>>(MatDialogRef);
+  private readonly dialogData = inject<HourRegistrationDialogData>(MAT_DIALOG_DATA);
 
-  readonly projects = input.required<Project[]>();
-  readonly selectedMonday = input.required<Date>();
-  readonly saved = output<HourEntry>();
-  readonly cancelled = output<void>();
+  readonly projects = this.dialogData.projects;
+  readonly selectedMonday = this.dialogData.selectedMonday;
 
   protected readonly saving = signal(false);
   protected readonly submissionError = signal<string | null>(null);
   protected readonly form = new FormGroup(
     {
       projectId: new FormControl<number | null>(null, Validators.required),
-      workDate: new FormControl('', {
-        nonNullable: true,
-        validators: [Validators.required, validDateOnly],
-      }),
+      workDate: new FormControl<Date | null>(null, [Validators.required, validWorkDate]),
       hours: new FormControl<number | null>(0, [Validators.required, nonNegativeInteger]),
       minutes: new FormControl<number | null>(0, [
         Validators.required,
@@ -111,25 +112,8 @@ export class HourRegistration implements AfterViewInit, OnInit {
     { validators: durationValidator },
   );
 
-  constructor() {
-    this.destroyRef.onDestroy(() => {
-      const dialog = this.dialog().nativeElement;
-      if (dialog.open) {
-        dialog.close();
-      }
-      this.opener?.focus();
-    });
-  }
-
   ngOnInit(): void {
     this.form.controls.workDate.setValue(this.defaultWorkDate());
-  }
-
-  ngAfterViewInit(): void {
-    const activeElement = this.document.activeElement;
-    this.opener = activeElement instanceof HTMLElement ? activeElement : null;
-    this.dialog().nativeElement.showModal();
-    this.projectSelect().nativeElement.focus();
   }
 
   protected submit(): void {
@@ -143,35 +127,35 @@ export class HourRegistration implements AfterViewInit, OnInit {
     }
 
     const { projectId, workDate, hours, minutes } = this.form.getRawValue();
-    if (projectId === null || hours === null || minutes === null) {
+    if (projectId === null || workDate === null || hours === null || minutes === null) {
       this.form.markAllAsTouched();
       return;
     }
 
     const request: HourEntryRequest = {
       projectId,
-      workDate,
+      workDate: formatDateOnly(workDate),
       durationMinutes: hours * 60 + minutes,
     };
 
     this.submissionError.set(null);
     this.saving.set(true);
+    this.dialogRef.disableClose = true;
     this.hourEntryService.createHourEntry(request).subscribe({
       next: (entry) => {
-        this.dialog().nativeElement.close();
-        this.saved.emit(entry);
+        this.dialogRef.close(entry);
       },
       error: (error: unknown) => {
         this.submissionError.set(this.getSubmissionError(error));
         this.saving.set(false);
+        this.dialogRef.disableClose = false;
       },
     });
   }
 
-  protected cancel(event?: Event): void {
-    event?.preventDefault();
+  protected cancel(): void {
     if (!this.saving()) {
-      this.cancelled.emit();
+      this.dialogRef.close();
     }
   }
 
@@ -203,11 +187,14 @@ export class HourRegistration implements AfterViewInit, OnInit {
     return `Total: ${hourLabel} and ${minuteLabel}`;
   }
 
-  private defaultWorkDate(): string {
-    const selectedMonday = formatDateOnly(getMonday(this.selectedMonday()));
-    return selectedMonday === formatDateOnly(getCurrentWeek())
-      ? formatDateOnly(new Date())
-      : selectedMonday;
+  private defaultWorkDate(): Date {
+    const selectedMonday = formatDateOnly(getMonday(this.selectedMonday));
+    if (selectedMonday !== formatDateOnly(getCurrentWeek())) {
+      return getMonday(this.selectedMonday);
+    }
+
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate());
   }
 
   private getSubmissionError(error: unknown): string {

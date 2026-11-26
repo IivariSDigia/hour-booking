@@ -5,16 +5,24 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatDialog } from '@angular/material/dialog';
 import { HourEntry } from '../../core/models/hour-entry.model';
 import { Project } from '../../core/models/project.model';
-import { addWeeks, formatDateOnly, getCurrentWeek, getWeekDates } from './timesheet.utils';
+import {
+  addWeeks,
+  formatDateOnly,
+  formatEuropeanDate,
+  formatWeekDateRange,
+  formatWeekdayDate,
+  getCurrentWeek,
+  getWeekDates,
+} from './timesheet.utils';
 import { Timesheet } from './timesheet';
 
 describe('Timesheet', () => {
   let fixture: ComponentFixture<Timesheet>;
   let http: HttpTestingController;
-  let originalShowModal: PropertyDescriptor | undefined;
-  let originalClose: PropertyDescriptor | undefined;
 
   const projects: Project[] = [
     { id: 1, name: 'Project Alpha' },
@@ -23,24 +31,13 @@ describe('Timesheet', () => {
   ];
 
   beforeEach(async () => {
-    originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
-    originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-      configurable: true,
-      value: function (this: HTMLDialogElement): void {
-        this.setAttribute('open', '');
-      },
-    });
-    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
-      configurable: true,
-      value: function (this: HTMLDialogElement): void {
-        this.removeAttribute('open');
-      },
-    });
-
     await TestBed.configureTestingModule({
       imports: [Timesheet],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     }).compileComponents();
 
     http = TestBed.inject(HttpTestingController);
@@ -50,18 +47,9 @@ describe('Timesheet', () => {
 
   afterEach(() => {
     http.verify();
+    TestBed.inject(MatDialog).closeAll();
     fixture.destroy();
-    restoreDialogMethod('showModal', originalShowModal);
-    restoreDialogMethod('close', originalClose);
   });
-
-  function restoreDialogMethod(name: string, descriptor: PropertyDescriptor | undefined): void {
-    if (descriptor) {
-      Object.defineProperty(HTMLDialogElement.prototype, name, descriptor);
-    } else {
-      Reflect.deleteProperty(HTMLDialogElement.prototype, name);
-    }
-  }
 
   function initialRequests(): TestRequest {
     http.expectOne('/api/projects').flush(projects);
@@ -82,6 +70,23 @@ describe('Timesheet', () => {
     expect(fixture.nativeElement.textContent).toContain('Project Beta');
     expect(fixture.nativeElement.textContent).toContain('Unused Project');
     expect(fixture.nativeElement.querySelectorAll('thead th').length).toBe(9);
+  });
+
+  it('renders the week range and day labels in European format with English weekdays', () => {
+    initialRequests().flush([]);
+    fixture.detectChanges();
+
+    const weekDates = getWeekDates(getCurrentWeek());
+    expect(fixture.nativeElement.querySelector('.week-range').textContent.trim()).toBe(
+      formatWeekDateRange(weekDates[0], weekDates[6]),
+    );
+
+    const dayHeaders = Array.from(
+      fixture.nativeElement.querySelectorAll('thead th'),
+    ) as HTMLTableCellElement[];
+    expect(dayHeaders.slice(1, 8).map((header) => header.textContent.trim())).toEqual(
+      weekDates.map(formatWeekdayDate),
+    );
   });
 
   it('renders registered hours aggregated into the grid and totals', () => {
@@ -147,27 +152,27 @@ describe('Timesheet', () => {
     http.expectNone((request) => request.url === '/api/hour-entries');
   });
 
-  it('creates an entry and refreshes the selected week without requesting projects again', () => {
+  it('creates an entry and refreshes the selected week without requesting projects again', async () => {
     initialRequests().flush([]);
     fixture.detectChanges();
 
     fixture.nativeElement.querySelector('.primary-button').click();
     fixture.detectChanges();
-    const dialog = fixture.nativeElement.querySelector('dialog');
+    const dialog = document.body.querySelector('.registration-dialog');
     expect(dialog).not.toBeNull();
 
-    const projectSelect = fixture.nativeElement.querySelector('#projectId') as HTMLSelectElement;
+    const projectSelect = document.body.querySelector('#projectId') as HTMLSelectElement;
     projectSelect.value = projectSelect.options[1].value;
     projectSelect.dispatchEvent(new Event('change', { bubbles: true }));
-    const hoursInput = fixture.nativeElement.querySelector('#hours') as HTMLInputElement;
+    const hoursInput = document.body.querySelector('#hours') as HTMLInputElement;
     hoursInput.value = '1';
     hoursInput.dispatchEvent(new Event('input', { bubbles: true }));
-    const minutesInput = fixture.nativeElement.querySelector('#minutes') as HTMLInputElement;
+    const minutesInput = document.body.querySelector('#minutes') as HTMLInputElement;
     minutesInput.value = '30';
     minutesInput.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
 
-    fixture.nativeElement.querySelector('button[type="submit"]').click();
+    document.body.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     fixture.detectChanges();
     const post = http.expectOne('/api/hour-entries');
     expect(post.request.method).toBe('POST');
@@ -184,7 +189,9 @@ describe('Timesheet', () => {
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('dialog')).toBeNull();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(document.body.querySelector('.registration-dialog')).toBeNull();
     expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
       'Hours saved successfully.',
     );
@@ -198,29 +205,29 @@ describe('Timesheet', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('1:30');
-    expect(fixture.nativeElement.querySelector('dialog')).toBeNull();
+    expect(document.body.querySelector('.registration-dialog')).toBeNull();
     http.expectNone('/api/projects');
     http.expectNone((request) => request.url === '/api/hour-entries' && request.method === 'POST');
   });
 
-  it('preserves the selected week when saving an out-of-week entry and does not retry POST on refresh failure', () => {
+  it('preserves the selected week when saving an out-of-week entry and does not retry POST on refresh failure', async () => {
     initialRequests().flush([]);
     fixture.detectChanges();
 
     fixture.nativeElement.querySelector('.primary-button').click();
     fixture.detectChanges();
-    const projectSelect = fixture.nativeElement.querySelector('#projectId') as HTMLSelectElement;
+    const projectSelect = document.body.querySelector('#projectId') as HTMLSelectElement;
     projectSelect.value = projectSelect.options[1].value;
     projectSelect.dispatchEvent(new Event('change', { bubbles: true }));
-    const dateInput = fixture.nativeElement.querySelector('#workDate') as HTMLInputElement;
-    dateInput.value = '2099-12-31';
+    const dateInput = document.body.querySelector('#workDate') as HTMLInputElement;
+    dateInput.value = '31.12.2099';
     dateInput.dispatchEvent(new Event('input', { bubbles: true }));
-    const hoursInput = fixture.nativeElement.querySelector('#hours') as HTMLInputElement;
+    const hoursInput = document.body.querySelector('#hours') as HTMLInputElement;
     hoursInput.value = '1';
     hoursInput.dispatchEvent(new Event('input', { bubbles: true }));
     fixture.detectChanges();
 
-    fixture.nativeElement.querySelector('button[type="submit"]').click();
+    document.body.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     fixture.detectChanges();
     http.expectOne('/api/hour-entries').flush({
       id: 22,
@@ -228,6 +235,8 @@ describe('Timesheet', () => {
       workDate: '2099-12-31',
       durationMinutes: 60,
     });
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.week-number')?.textContent).toContain(
@@ -252,28 +261,37 @@ describe('Timesheet', () => {
     http.expectNone('/api/projects');
   });
 
-  it('creates a fresh form when reopening after cancellation', () => {
+  it('creates a fresh form when reopening after cancellation', async () => {
     initialRequests().flush([]);
     fixture.detectChanges();
     fixture.nativeElement.querySelector('.primary-button').click();
     fixture.detectChanges();
 
-    const hoursInput = fixture.nativeElement.querySelector('#hours') as HTMLInputElement;
+    const hoursInput = document.body.querySelector('#hours') as HTMLInputElement;
     hoursInput.value = '5';
     hoursInput.dispatchEvent(new Event('input', { bubbles: true }));
-    fixture.nativeElement.querySelector('.dialog-actions .secondary-button').click();
+    document.body
+      .querySelector<HTMLButtonElement>('.dialog-actions .secondary-button')
+      ?.click();
+    await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('dialog')).toBeNull();
+    expect(document.body.querySelector('.registration-dialog')).toBeNull();
 
     fixture.nativeElement.querySelector('.primary-button').click();
     fixture.detectChanges();
 
-    expect((fixture.nativeElement.querySelector('#hours') as HTMLInputElement).value).toBe('0');
-    expect((fixture.nativeElement.querySelector('#minutes') as HTMLInputElement).value).toBe('0');
+    expect((document.body.querySelector('#hours') as HTMLInputElement).value).toBe('0');
+    expect((document.body.querySelector('#minutes') as HTMLInputElement).value).toBe('0');
     expect(
-      (fixture.nativeElement.querySelector('#projectId') as HTMLSelectElement).selectedIndex,
+      (document.body.querySelector('#projectId') as HTMLSelectElement).selectedIndex,
     ).toBe(0);
-    expect(fixture.nativeElement.querySelector('#workDate').value).toBe(formatDateOnly(new Date()));
+    expect((document.body.querySelector('#workDate') as HTMLInputElement).value).toBe(
+      formatEuropeanDate(new Date()),
+    );
+
+    document.body
+      .querySelector<HTMLButtonElement>('.dialog-actions .secondary-button')
+      ?.click();
   });
 
   it('navigates weeks and does not display the previous week entries', () => {
